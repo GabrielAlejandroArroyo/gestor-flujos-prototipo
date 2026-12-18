@@ -140,7 +140,7 @@ export default function FlowCatalogClient(): React.ReactElement {
             <option value="">Todos</option>
             <option value="borrador">Borrador</option>
             <option value="listo">Listo</option>
-            <option value="deprecado">Deprecado</option>
+            <option value="deprecado">Reemplazada</option>
           </select>
         </div>
         <div className="form-row">

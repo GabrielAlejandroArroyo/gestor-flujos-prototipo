@@ -17,7 +17,7 @@ export function normalizeFlowMeta(flow: MockFlowDefinition): void {
 
 export function flowStatusLabel(status: FlowStatus | string): string {
   if (status === "listo") return "Listo";
-  if (status === "deprecado") return "Deprecado";
+  if (status === "deprecado") return "Reemplazada";
   return "Borrador";
 }
 

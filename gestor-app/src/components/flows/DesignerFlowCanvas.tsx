@@ -79,8 +79,8 @@ export default function DesignerFlowCanvas({
       {readOnly ? (
         <p className="designer-readonly-hint">
           {flow.status === "deprecado"
-            ? "Versión deprecada — solo lectura."
-            : "Flujo listo — usá Versionar en el catálogo para editar."}
+            ? "Versión reemplazada — solo lectura."
+            : "Flujo listo — solo lectura. Usá Nueva versión para editarlo."}
         </p>
       ) : null}
       <ReactFlow
