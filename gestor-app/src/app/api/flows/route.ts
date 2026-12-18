@@ -1,3 +1,4 @@
+import { isAuthError, requireSessionAppUser } from "@/lib/auth/client-scope";
 import { listFlows, listReadyFlows, saveFlow } from "@/lib/db/repository";
 import type { MockFlowDefinition } from "@/lib/db/flow-mapper";
 import { createId } from "@/lib/ids";
@@ -5,6 +6,8 @@ import { NextResponse } from "next/server";
 
 export async function GET(request: Request): Promise<NextResponse> {
   try {
+    const auth = await requireSessionAppUser();
+    if (isAuthError(auth)) return auth;
     const { searchParams } = new URL(request.url);
     const readyOnly = searchParams.get("readyOnly") === "1" || searchParams.get("ready") === "1";
     if (readyOnly && !searchParams.get("status") && !searchParams.get("q")) {
@@ -26,6 +29,8 @@ export async function GET(request: Request): Promise<NextResponse> {
 
 export async function POST(request: Request): Promise<NextResponse> {
   try {
+    const auth = await requireSessionAppUser();
+    if (isAuthError(auth)) return auth;
     const body = (await request.json()) as Partial<MockFlowDefinition>;
     const id = body.id ?? createId("flow");
     const flow: MockFlowDefinition = {

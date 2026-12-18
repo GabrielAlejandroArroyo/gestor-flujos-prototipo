@@ -20,9 +20,14 @@ export function rowToFlowDefinition(row: FlowRow): MockFlowDefinition {
   };
 }
 
-export function flowToRow(flow: MockFlowDefinition, now?: string): Omit<FlowRow, "created_at" | "updated_at"> & { created_at?: string; updated_at?: string } {
+export function flowToRow(
+  flow: MockFlowDefinition,
+  now?: string,
+  clientId?: string,
+): Omit<FlowRow, "created_at" | "updated_at"> & { created_at?: string; updated_at?: string } {
   const ts = now ?? new Date().toISOString();
   const lineageId = flow.lineageId ?? flow.id;
+  if (!clientId) throw new Error("client_id is required to persist a flow");
   return {
     id: flow.id,
     name: flow.name,
@@ -34,6 +39,7 @@ export function flowToRow(flow: MockFlowDefinition, now?: string): Omit<FlowRow,
     version: flow.version ?? null,
     supersedes_flow_id: flow.supersedesFlowId ?? null,
     flow_type_id: flow.flowTypeId ?? null,
+    client_id: clientId,
     created_at: ts,
     updated_at: ts,
   };

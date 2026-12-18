@@ -9,6 +9,10 @@ test("UC-API-HEALTH — Probe HTTP de health", async ({ request }) => {
 });
 
 test("UC-API-FLOWS — Listar flujos por API", async ({ request }) => {
+  const login = await request.post("/api/auth/login", {
+    data: { username: "luna", password: "1234" },
+  });
+  expect(login.ok(), await login.text()).toBeTruthy();
   const res = await request.get("/api/flows");
   expect(res.ok()).toBeTruthy();
   const json = (await res.json()) as { flows?: unknown[] };

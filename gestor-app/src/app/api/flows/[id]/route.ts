@@ -1,3 +1,4 @@
+import { isAuthError, requireSessionAppUser } from "@/lib/auth/client-scope";
 import { deleteFlow, getFlowById, saveFlow } from "@/lib/db/repository";
 import type { MockFlowDefinition } from "@/lib/db/flow-mapper";
 import { isFlowEditable } from "@/lib/flow-lifecycle";
@@ -7,6 +8,8 @@ type RouteCtx = { params: Promise<{ id: string }> };
 
 export async function GET(_request: Request, ctx: RouteCtx): Promise<NextResponse> {
   try {
+    const auth = await requireSessionAppUser();
+    if (isAuthError(auth)) return auth;
     const { id } = await ctx.params;
     const flow = await getFlowById(id);
     if (!flow) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
@@ -19,6 +22,8 @@ export async function GET(_request: Request, ctx: RouteCtx): Promise<NextRespons
 
 export async function PATCH(request: Request, ctx: RouteCtx): Promise<NextResponse> {
   try {
+    const auth = await requireSessionAppUser();
+    if (isAuthError(auth)) return auth;
     const { id } = await ctx.params;
     const existing = (await getFlowById(id)) as MockFlowDefinition | null;
     if (!existing) return NextResponse.json({ error: "No encontrado" }, { status: 404 });
@@ -37,6 +42,8 @@ export async function PATCH(request: Request, ctx: RouteCtx): Promise<NextRespon
 
 export async function DELETE(_request: Request, ctx: RouteCtx): Promise<NextResponse> {
   try {
+    const auth = await requireSessionAppUser();
+    if (isAuthError(auth)) return auth;
     const { id } = await ctx.params;
     const existing = (await getFlowById(id)) as MockFlowDefinition | null;
     if (!existing) return NextResponse.json({ error: "No encontrado" }, { status: 404 });

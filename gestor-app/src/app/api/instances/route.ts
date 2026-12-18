@@ -1,8 +1,11 @@
+import { isAuthError, requireSessionAppUser } from "@/lib/auth/client-scope";
 import { listInstances } from "@/lib/db/repository";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(request: NextRequest): Promise<NextResponse> {
   try {
+    const auth = await requireSessionAppUser();
+    if (isAuthError(auth)) return auth;
     const status = request.nextUrl.searchParams.get("status") ?? undefined;
     const instances = await listInstances(status);
     return NextResponse.json({ instances });

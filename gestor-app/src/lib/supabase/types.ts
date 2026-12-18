@@ -5,6 +5,14 @@
 export type FlowStatus = "borrador" | "listo" | "deprecado";
 export type InstanceStatus = "en_curso" | "completada" | "cerrada_rechazo";
 
+export interface ClientRow {
+  id: string;
+  name: string;
+  slug: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface FlowRow {
   id: string;
   name: string;
@@ -16,6 +24,7 @@ export interface FlowRow {
   version: number | null;
   supersedes_flow_id: string | null;
   flow_type_id: string | null;
+  client_id: string;
   created_at: string;
   updated_at: string;
 }
@@ -43,6 +52,7 @@ export interface FlowTypeRow {
   id: string;
   name: string;
   description: string | null;
+  client_id: string;
   created_at: string;
   updated_at: string;
 }
@@ -50,6 +60,7 @@ export interface FlowTypeRow {
 export interface EntityRow {
   id: string;
   payload: Record<string, unknown>;
+  client_id: string;
   created_at: string;
   updated_at: string;
 }
@@ -59,6 +70,7 @@ export interface MasterDefinitionRow {
   name: string;
   description: string | null;
   entity_ids: unknown;
+  client_id: string;
   created_at: string;
   updated_at: string;
 }
@@ -71,6 +83,7 @@ export interface MasterRecordRow {
   version: number | null;
   values: Record<string, unknown>;
   history: unknown[];
+  client_id: string;
   created_at: string;
   updated_at: string;
 }
@@ -97,6 +110,7 @@ export interface AppUserRow {
   avatar_seed: string | null;
   is_system: boolean;
   login_allowed: boolean;
+  client_id: string;
   created_at: string;
   updated_at: string;
 }
@@ -104,14 +118,15 @@ export interface AppUserRow {
 export interface Database {
   public: {
     Tables: {
-      flows: { Row: FlowRow; Insert: Partial<FlowRow> & Pick<FlowRow, "id" | "name" | "type" | "status" | "definition">; Update: Partial<FlowRow> };
+      clients: { Row: ClientRow; Insert: Partial<ClientRow> & Pick<ClientRow, "id" | "name" | "slug">; Update: Partial<ClientRow> };
+      flows: { Row: FlowRow; Insert: Partial<FlowRow> & Pick<FlowRow, "id" | "name" | "type" | "status" | "definition" | "client_id">; Update: Partial<FlowRow> };
       instances: { Row: InstanceRow; Insert: Partial<InstanceRow> & Pick<InstanceRow, "id" | "flow_id" | "status" | "flow_snapshot">; Update: Partial<InstanceRow> };
-      flow_types: { Row: FlowTypeRow; Insert: Partial<FlowTypeRow> & Pick<FlowTypeRow, "id" | "name">; Update: Partial<FlowTypeRow> };
-      entities: { Row: EntityRow; Insert: Partial<EntityRow> & Pick<EntityRow, "id" | "payload">; Update: Partial<EntityRow> };
-      master_definitions: { Row: MasterDefinitionRow; Insert: Partial<MasterDefinitionRow> & Pick<MasterDefinitionRow, "id" | "name">; Update: Partial<MasterDefinitionRow> };
-      master_records: { Row: MasterRecordRow; Insert: Partial<MasterRecordRow> & Pick<MasterRecordRow, "id" | "definition_id" | "values">; Update: Partial<MasterRecordRow> };
+      flow_types: { Row: FlowTypeRow; Insert: Partial<FlowTypeRow> & Pick<FlowTypeRow, "id" | "name" | "client_id">; Update: Partial<FlowTypeRow> };
+      entities: { Row: EntityRow; Insert: Partial<EntityRow> & Pick<EntityRow, "id" | "payload" | "client_id">; Update: Partial<EntityRow> };
+      master_definitions: { Row: MasterDefinitionRow; Insert: Partial<MasterDefinitionRow> & Pick<MasterDefinitionRow, "id" | "name" | "client_id">; Update: Partial<MasterDefinitionRow> };
+      master_records: { Row: MasterRecordRow; Insert: Partial<MasterRecordRow> & Pick<MasterRecordRow, "id" | "definition_id" | "values" | "client_id">; Update: Partial<MasterRecordRow> };
       master_audit: { Row: MasterAuditRow; Insert: Partial<MasterAuditRow> & Pick<MasterAuditRow, "id" | "at" | "area" | "action">; Update: Partial<MasterAuditRow> };
-      app_users: { Row: AppUserRow; Insert: Partial<AppUserRow> & Pick<AppUserRow, "id" | "username" | "display_name">; Update: Partial<AppUserRow> };
+      app_users: { Row: AppUserRow; Insert: Partial<AppUserRow> & Pick<AppUserRow, "id" | "username" | "display_name" | "client_id">; Update: Partial<AppUserRow> };
     };
   };
 }

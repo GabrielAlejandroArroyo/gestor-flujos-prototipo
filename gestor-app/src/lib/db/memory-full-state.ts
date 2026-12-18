@@ -2,14 +2,27 @@
  * Estado en memoria del mock completo (fallback sin Supabase).
  */
 import type { FlowDefinition, FlowInstance } from "@/lib/engine/flow-types";
-import type { AppUserRow, EntityRow, FlowTypeRow, MasterAuditRow, MasterDefinitionRow, MasterRecordRow } from "@/lib/supabase/types";
+import { CLIENT_DEMO_A_ID, CLIENT_DEMO_B_ID, CLIENT_DEFAULT_ID } from "@/lib/auth/client-ids";
+import type {
+  AppUserRow,
+  ClientRow,
+  EntityRow,
+  FlowTypeRow,
+  MasterAuditRow,
+  MasterDefinitionRow,
+  MasterRecordRow,
+} from "@/lib/supabase/types";
 import type { MockFlowDefinition } from "./flow-mapper";
 import { flowToRow, rowToFlowDefinition } from "./flow-mapper";
 import type { FlowRow } from "@/lib/supabase/types";
 import { createSampleFlowDefinition } from "@/lib/engine/sample-flow";
+import { createId } from "@/lib/ids";
 
 export interface MockAppState {
+  clients: ClientRow[];
   flows: MockFlowDefinition[];
+  /** Tenant key per flow id (flows in mock JSON omit client_id). */
+  flowClientById: Record<string, string>;
   instances: FlowInstance[];
   flowTypes: FlowTypeRow[];
   entities: EntityRow[];
@@ -25,11 +38,47 @@ function now(): string {
   return new Date().toISOString();
 }
 
+function defaultClients(ts: string): ClientRow[] {
+  return [
+    {
+      id: CLIENT_DEFAULT_ID,
+      name: "Cliente por defecto",
+      slug: "default",
+      created_at: ts,
+      updated_at: ts,
+    },
+    {
+      id: CLIENT_DEMO_A_ID,
+      name: "Cliente demo A",
+      slug: "demo-a",
+      created_at: ts,
+      updated_at: ts,
+    },
+    {
+      id: CLIENT_DEMO_B_ID,
+      name: "Cliente demo B",
+      slug: "demo-b",
+      created_at: ts,
+      updated_at: ts,
+    },
+  ];
+}
+
 function seed(): MockAppState {
-  const def = createSampleFlowDefinition() as MockFlowDefinition;
+  const defA = createSampleFlowDefinition() as MockFlowDefinition;
+  defA.id = createId("flow");
+  defA.name = "Flujo demo cliente A";
+  const defB = createSampleFlowDefinition() as MockFlowDefinition;
+  defB.id = createId("flow");
+  defB.name = "Flujo demo cliente B";
   const ts = now();
   return {
-    flows: [def],
+    clients: defaultClients(ts),
+    flows: [defA, defB],
+    flowClientById: {
+      [defA.id]: CLIENT_DEMO_A_ID,
+      [defB.id]: CLIENT_DEMO_B_ID,
+    },
     instances: [],
     flowTypes: [],
     entities: [],
@@ -38,7 +87,7 @@ function seed(): MockAppState {
     masterAudit: [],
     appUsers: [
       {
-        id: "user_demo",
+        id: "user_demo_a",
         username: "luna",
         display_name: "Luna Rivera",
         password: "1234",
@@ -46,6 +95,20 @@ function seed(): MockAppState {
         avatar_seed: "luna",
         is_system: false,
         login_allowed: true,
+        client_id: CLIENT_DEMO_A_ID,
+        created_at: ts,
+        updated_at: ts,
+      },
+      {
+        id: "user_demo_b",
+        username: "mateo",
+        display_name: "Mateo Díaz",
+        password: "1234",
+        active: true,
+        avatar_seed: "mateo",
+        is_system: false,
+        login_allowed: true,
+        client_id: CLIENT_DEMO_B_ID,
         created_at: ts,
         updated_at: ts,
       },
@@ -62,10 +125,20 @@ export function replaceMemoryState(state: MockAppState): void {
   g.__gestorMockState = state;
 }
 
+export function getFlowClientId(flowId: string): string | undefined {
+  return getMemoryState().flowClientById[flowId];
+}
+
+export function setFlowClientId(flowId: string, clientId: string): void {
+  getMemoryState().flowClientById[flowId] = clientId;
+}
+
 export function memoryFlowRows(): FlowRow[] {
   const ts = now();
-  return getMemoryState().flows.map((f) => {
-    const row = flowToRow(f, ts);
+  const state = getMemoryState();
+  return state.flows.map((f) => {
+    const clientId = state.flowClientById[f.id] ?? CLIENT_DEFAULT_ID;
+    const row = flowToRow(f, ts, clientId);
     return { ...row, created_at: row.created_at ?? ts, updated_at: row.updated_at ?? ts };
   });
 }
@@ -79,15 +152,21 @@ export function memoryUpsertFlow(flow: MockFlowDefinition): MockFlowDefinition {
 }
 
 export function memoryDeleteFlow(flowId: string): void {
-  getMemoryState().flows = getMemoryState().flows.filter((f) => f.id !== flowId);
+  const state = getMemoryState();
+  state.flows = state.flows.filter((f) => f.id !== flowId);
+  delete state.flowClientById[flowId];
 }
 
 export function memoryListFlowDefinitions(filter?: {
   status?: string;
   q?: string;
   flowTypeId?: string;
+  clientId?: string;
 }): MockFlowDefinition[] {
   let list = getMemoryState().flows;
+  if (filter?.clientId) {
+    list = list.filter((f) => getMemoryState().flowClientById[f.id] === filter.clientId);
+  }
   if (filter?.status) list = list.filter((f) => f.status === filter.status);
   if (filter?.flowTypeId) {
     list = list.filter(
@@ -104,6 +183,13 @@ export function memoryListFlowDefinitions(filter?: {
   return list.map((f) => ({ ...f }));
 }
 
-export function memoryGetFlowDefinition(flowId: string): MockFlowDefinition | null {
-  return getMemoryState().flows.find((f) => f.id === flowId) ?? null;
+export function memoryGetFlowDefinition(flowId: string, clientId?: string): MockFlowDefinition | null {
+  const flow = getMemoryState().flows.find((f) => f.id === flowId);
+  if (!flow) return null;
+  if (clientId && getMemoryState().flowClientById[flowId] !== clientId) return null;
+  return { ...flow };
+}
+
+export function memoryFlowRowToDefinition(row: FlowRow): MockFlowDefinition {
+  return rowToFlowDefinition(row);
 }

@@ -34,6 +34,11 @@ export async function importAppState(state: MockAppState): Promise<void> {
 
   await upsertTable(
     client,
+    "clients",
+    state.clients.map((r) => ({ ...r, updated_at: now })),
+  );
+  await upsertTable(
+    client,
     "flow_types",
     state.flowTypes.map((r) => ({ ...r, updated_at: now })),
   );
@@ -64,7 +69,9 @@ export async function importAppState(state: MockAppState): Promise<void> {
   );
 
   const flowRows = state.flows.map((f) => {
-    const row = flowToRow(f as MockFlowDefinition, now);
+    const clientId = state.flowClientById[f.id];
+    if (!clientId) throw new Error(`Missing client_id for flow ${f.id}`);
+    const row = flowToRow(f as MockFlowDefinition, now, clientId);
     return { ...row, created_at: row.created_at ?? now, updated_at: now };
   });
   await upsertTable(client, "flows", flowRows);
