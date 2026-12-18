@@ -4,20 +4,36 @@ import DesignerFlowCanvas from "@/components/flows/DesignerFlowCanvas";
 import type { MockFlowDefinition } from "@/lib/db/flow-mapper";
 import { flowStatusLabel } from "@/lib/flow-lifecycle";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+function definitionSignature(flow: MockFlowDefinition): string {
+  const { nodes, transitions, inputParams, lanes, screens, description } = flow;
+  return JSON.stringify({ nodes, transitions, inputParams, lanes, screens, description });
+}
+
+function isFlowDirty(current: MockFlowDefinition, saved: MockFlowDefinition): boolean {
+  if (current.name !== saved.name) return true;
+  return definitionSignature(current) !== definitionSignature(saved);
+}
 
 export default function DesignerClient({ flowId }: { flowId: string }): React.ReactElement {
   const [flow, setFlow] = useState<MockFlowDefinition | null>(null);
+  const [savedSnapshot, setSavedSnapshot] = useState<MockFlowDefinition | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [dirty, setDirty] = useState(false);
+
+  const dirty = useMemo(() => {
+    if (!flow || !savedSnapshot) return false;
+    return isFlowDirty(flow, savedSnapshot);
+  }, [flow, savedSnapshot]);
 
   const load = useCallback(async (): Promise<void> => {
     const res = await fetch(`/api/flows/${flowId}`);
     const json = (await res.json()) as { flow?: MockFlowDefinition; error?: string };
     if (!res.ok) throw new Error(json.error ?? "No se pudo cargar");
-    setFlow(json.flow ?? null);
-    setDirty(false);
+    const loaded = json.flow ?? null;
+    setFlow(loaded);
+    setSavedSnapshot(loaded);
   }, [flowId]);
 
   useEffect(() => {
@@ -27,18 +43,25 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
   async function save(next?: MockFlowDefinition): Promise<void> {
     const payload = next ?? flow;
     if (!payload) return;
+    const trimmedName = payload.name.trim();
+    if (!trimmedName) {
+      setError("El nombre del flujo no puede quedar vacío.");
+      return;
+    }
+    const toSave: MockFlowDefinition = { ...payload, name: trimmedName };
     setSaving(true);
     setError(null);
     try {
       const res = await fetch(`/api/flows/${flowId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(toSave),
       });
       const json = (await res.json()) as { flow?: MockFlowDefinition; error?: string };
       if (!res.ok) throw new Error(json.error ?? "No se pudo guardar");
-      setFlow(json.flow ?? payload);
-      setDirty(false);
+      const saved = json.flow ?? toSave;
+      setFlow(saved);
+      setSavedSnapshot(saved);
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Error");
     } finally {
@@ -54,6 +77,8 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
     );
   }
 
+  const editable = flow.status === "borrador";
+
   return (
     <section className="panel designer-panel">
       <div className="catalog-header">
@@ -61,7 +86,18 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
           <Link href="/" className="designer-back">
             ← Catálogo
           </Link>
-          <h2 className="panel-title">{flow.name}</h2>
+          <label className="designer-flow-name-label" htmlFor="designer-flow-name">
+            Nombre del flujo
+          </label>
+          <input
+            id="designer-flow-name"
+            data-testid="designer-flow-name"
+            className="designer-flow-name panel-title"
+            type="text"
+            value={flow.name}
+            disabled={!editable}
+            onChange={(e) => setFlow({ ...flow, name: e.target.value })}
+          />
           <p className="designer-meta">
             {flowStatusLabel(flow.status)} · {flow.type}
           </p>
@@ -70,7 +106,7 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
           <button
             type="button"
             className="btn btn-primary"
-            disabled={!dirty || saving || flow.status !== "borrador"}
+            disabled={!dirty || saving || !editable}
             onClick={() => save()}
           >
             {saving ? "Guardando…" : "Guardar"}
@@ -82,7 +118,6 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
         flow={flow}
         onFlowChange={(updated) => {
           setFlow(updated as MockFlowDefinition);
-          setDirty(true);
         }}
       />
     </section>
