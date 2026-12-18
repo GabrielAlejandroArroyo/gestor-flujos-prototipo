@@ -3,11 +3,19 @@
 -- flows: ids de texto compatibles con el mock (flow_xxx)
 alter table public.flows drop constraint if exists flows_status_check;
 
+-- The FK must be dropped first: Postgres cannot retype one side of a uuid FK to text.
+alter table public.instances drop constraint if exists instances_flow_id_fkey;
+
 alter table public.flows
+  alter column id drop default,
   alter column id type text using id::text;
 
 alter table public.instances
   alter column flow_id type text using flow_id::text;
+
+alter table public.instances
+  add constraint instances_flow_id_fkey
+  foreign key (flow_id) references public.flows (id) on delete restrict;
 
 alter table public.flows
   add column if not exists lineage_id text,

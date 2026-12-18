@@ -4,7 +4,7 @@ import type { MockFlowDefinition } from "@/lib/db/flow-mapper";
 import { createId } from "@/lib/ids";
 import type { ClientRow } from "@/lib/supabase/types";
 
-const CLIENT_B_USERNAMES = new Set(["bruno", "clara"]);
+const CLIENT_B_USERNAMES = new Set(["mateo", "bruno", "clara"]);
 
 function nowIso(): string {
   return new Date().toISOString();
