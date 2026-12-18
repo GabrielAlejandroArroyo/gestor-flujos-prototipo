@@ -439,7 +439,7 @@ export async function listFlowTypes(): Promise<FlowTypeRow[]> {
 async function saveClientScopedRow<T extends { id: string; client_id: string; created_at?: string }>(
   table: string,
   row: T,
-  memoryKey: keyof MockAppState,
+  memoryRows: () => T[],
   label: string,
 ): Promise<T> {
   const sessionClientId = await resolveScopedClientId();
@@ -447,8 +447,7 @@ async function saveClientScopedRow<T extends { id: string; client_id: string; cr
   if (!clientId) throw new Error(`Missing client scope for ${label} save`);
   const now = new Date().toISOString();
   const payload = { ...row, client_id: clientId, updated_at: now } as T & { updated_at: string };
-  const state = getMemoryState();
-  const rows = state[memoryKey] as T[];
+  const rows = memoryRows();
   const idx = rows.findIndex((r) => r.id === row.id);
   if (idx >= 0) assertSameClient(rows[idx]?.client_id, sessionClientId);
   if (isSupabaseConfigured()) {
@@ -472,7 +471,7 @@ async function saveClientScopedRow<T extends { id: string; client_id: string; cr
 }
 
 export async function saveFlowType(row: FlowTypeRow): Promise<FlowTypeRow> {
-  return saveClientScopedRow("flow_types", row, "flowTypes", "flow type");
+  return saveClientScopedRow("flow_types", row, () => getMemoryState().flowTypes, "flow type");
 }
 
 export async function deleteFlowType(id: string): Promise<void> {
@@ -498,7 +497,7 @@ export async function listEntities(): Promise<EntityRow[]> {
 }
 
 export async function saveEntity(row: EntityRow): Promise<EntityRow> {
-  return saveClientScopedRow("entities", row, "entities", "entity");
+  return saveClientScopedRow("entities", row, () => getMemoryState().entities, "entity");
 }
 
 export async function deleteEntity(id: string): Promise<void> {
@@ -524,7 +523,12 @@ export async function listMasterDefinitions(): Promise<MasterDefinitionRow[]> {
 }
 
 export async function saveMasterDefinition(row: MasterDefinitionRow): Promise<MasterDefinitionRow> {
-  return saveClientScopedRow("master_definitions", row, "masterDefinitions", "master definition");
+  return saveClientScopedRow(
+    "master_definitions",
+    row,
+    () => getMemoryState().masterDefinitions,
+    "master definition",
+  );
 }
 
 export async function deleteMasterDefinition(id: string): Promise<void> {
@@ -552,7 +556,7 @@ export async function listMasterRecords(definitionId?: string): Promise<MasterRe
 }
 
 export async function saveMasterRecord(row: MasterRecordRow): Promise<MasterRecordRow> {
-  return saveClientScopedRow("master_records", row, "masterRecords", "master record");
+  return saveClientScopedRow("master_records", row, () => getMemoryState().masterRecords, "master record");
 }
 
 export async function deleteMasterRecord(id: string): Promise<void> {
