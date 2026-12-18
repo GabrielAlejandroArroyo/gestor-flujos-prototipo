@@ -118,6 +118,12 @@ Desarrollo:
 npm run dev
 ```
 
+**Persistencia local (no volátil):** Next.js lee `.env.local` en dev. Copiá `.env.example` a `.env.local`,
+completá `NEXT_PUBLIC_SUPABASE_URL` y las keys de Supabase, aplicá `npx supabase db push` una vez, y
+reiniciá el servidor después de guardar un flujo para comprobar que el catálogo lo sigue listando.
+Sin ese archivo la app usa memoria (se pierde al reiniciar). Comando de recordatorio para verify:
+`.\scripts\verify-flow-persistence-gate.ps1`.
+
 Scripts npm:
 
 | Script | Acción |
