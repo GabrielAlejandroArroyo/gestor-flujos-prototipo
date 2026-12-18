@@ -31,6 +31,16 @@ export async function PATCH(request: Request, ctx: RouteCtx): Promise<NextRespon
       return NextResponse.json({ error: "El flujo no es editable en este estado." }, { status: 400 });
     }
     const patch = (await request.json()) as Partial<MockFlowDefinition>;
+    if (patch.name !== undefined) {
+      const trimmedName = String(patch.name).trim();
+      if (!trimmedName) {
+        return NextResponse.json(
+          { error: "El nombre del flujo no puede quedar vacío." },
+          { status: 400 },
+        );
+      }
+      patch.name = trimmedName;
+    }
     const merged: MockFlowDefinition = { ...existing, ...patch, id: existing.id, status: existing.status };
     const saved = await saveFlow(merged);
     return NextResponse.json({ flow: saved });

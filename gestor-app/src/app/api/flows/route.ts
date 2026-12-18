@@ -33,9 +33,12 @@ export async function POST(request: Request): Promise<NextResponse> {
     if (isAuthError(auth)) return auth;
     const body = (await request.json()) as Partial<MockFlowDefinition>;
     const id = body.id ?? createId("flow");
+    const trimmedName =
+      typeof body.name === "string" ? body.name.trim() : "";
+    const name = trimmedName || "Nuevo flujo";
     const flow: MockFlowDefinition = {
       id,
-      name: body.name ?? "Nuevo flujo",
+      name,
       type: body.type ?? "General",
       description: body.description,
       status: "borrador",

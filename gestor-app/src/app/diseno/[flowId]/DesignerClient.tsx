@@ -96,7 +96,15 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
             type="text"
             value={flow.name}
             disabled={!editable}
-            onChange={(e) => setFlow({ ...flow, name: e.target.value })}
+            onChange={(e) => {
+              const nextName = e.target.value;
+              setFlow({ ...flow, name: nextName });
+              if (nextName.trim()) {
+                setError((prev) =>
+                  prev === "El nombre del flujo no puede quedar vacío." ? null : prev,
+                );
+              }
+            }}
           />
           <p className="designer-meta">
             {flowStatusLabel(flow.status)} · {flow.type}

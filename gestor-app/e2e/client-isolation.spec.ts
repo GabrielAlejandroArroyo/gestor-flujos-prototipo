@@ -70,6 +70,22 @@ test.describe("Client isolation (API)", () => {
     expect(res.status()).toBe(401);
   });
 
+  test("UC-FLOW-NAME-PATCH — rejects whitespace-only name", async ({ request }) => {
+    await loginApi(request, "tenant_a", "1234");
+    const createRes = await request.post("/api/flows", {
+      data: { name: "Nuevo flujo", type: "General" },
+    });
+    expect(createRes.ok(), await createRes.text()).toBeTruthy();
+    const created = (await createRes.json()) as { flow?: { id?: string } };
+    const flowId = created.flow?.id;
+    expect(flowId).toBeTruthy();
+
+    const patchRes = await request.patch(`/api/flows/${flowId}`, { data: { name: "   " } });
+    expect(patchRes.status(), await patchRes.text()).toBe(400);
+    const patchJson = (await patchRes.json()) as { error?: string };
+    expect(patchJson.error).toMatch(/vacío/i);
+  });
+
   test("UC-ISO-NEW-NAMED-FLOW — tenant B does not see tenant A newly saved name", async ({
     request,
   }) => {
