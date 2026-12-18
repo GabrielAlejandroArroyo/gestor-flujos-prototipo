@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import type { AppUserRow } from "@/lib/supabase/types";
-import { findAppUserByUsername, listAppUsers } from "@/lib/db/repository";
+import { findAppUserById, findAppUserByUsername } from "@/lib/db/repository";
 
 const COOKIE_NAME = "gestor_mock_session";
 
@@ -8,6 +8,8 @@ export interface SessionUser {
   id: string;
   username: string;
   displayName: string;
+  /** Stored in cookie for convenience; authoritative value comes from DB on read. */
+  clientId?: string;
 }
 
 export async function loginWithPassword(
@@ -26,6 +28,7 @@ export async function loginWithPassword(
       id: user.id,
       username: user.username,
       displayName: user.display_name,
+      clientId: user.client_id,
     },
   };
 }
@@ -51,13 +54,14 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   if (!raw) return null;
   try {
     const parsed = JSON.parse(raw) as SessionUser;
-    const users = await listAppUsers();
-    const row = users.find((u) => u.id === parsed.id);
+    const row = await findAppUserById(parsed.id);
     if (!row?.active || !row.login_allowed) return null;
+    if (parsed.clientId && parsed.clientId !== row.client_id) return null;
     return {
       id: row.id,
       username: row.username,
       displayName: row.display_name,
+      clientId: row.client_id,
     };
   } catch {
     return null;
@@ -67,6 +71,5 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 export async function getSessionAppUser(): Promise<AppUserRow | null> {
   const session = await getSessionUser();
   if (!session) return null;
-  const users = await listAppUsers();
-  return users.find((u) => u.id === session.id) ?? null;
+  return findAppUserById(session.id);
 }
