@@ -31,7 +31,6 @@ No hay Supabase en este despliegue: los flujos e instancias se guardan en **`loc
 Actualizar testing desde tu PC (después de seguir trabajando en local):
 
 ```powershell
-cd "d:\gestor_flujos supabase"
 .\scripts\sync-local-to-pages.ps1 -Publish
 ```
 
@@ -72,18 +71,13 @@ El script abre **dos** URLs: el mock (`:8765`) incluye los catálogos del diseñ
 
 ## Publicar cambios (desde tu PC)
 
-Carpeta del proyecto en disco:
-
-```text
-d:\gestor_flujos supabase
-```
+Todos los comandos de esta sección se corren desde la raíz del repo (la carpeta donde clonaste `gestor-flujos-prototipo`).
 
 ### Camino recomendado (un comando)
 
 Desde la raíz del repo, en **rama `main`**:
 
 ```powershell
-cd "d:\gestor_flujos supabase"
 .\scripts\mock-publish-github.ps1 -Message "feat(mock): descripción breve del cambio"
 ```
 
@@ -98,14 +92,14 @@ Instrucciones y parámetros: [`scripts/README.md`](scripts/README.md).
 1. Build (si editaste `prototipo/js/`):
 
 ```powershell
-cd "d:\gestor_flujos supabase\prototipo"
+cd prototipo
 .\build-mock.ps1
+cd ..
 ```
 
 2. Commit y push:
 
 ```powershell
-cd "d:\gestor_flujos supabase"
 git status
 git add prototipo/
 git commit -m "feat(mock): descripción breve del cambio"
@@ -156,8 +150,9 @@ No agregues remotes de empresas u orgs ajenas a este proyecto personal.
 
 ## Desarrollo local (sin internet)
 
+Desde la raíz del repo:
+
 ```powershell
-cd "d:\gestor_flujos supabase"
 .\scripts\mock-local.ps1 -Build
 ```
 
