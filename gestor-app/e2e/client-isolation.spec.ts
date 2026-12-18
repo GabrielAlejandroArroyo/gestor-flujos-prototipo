@@ -69,4 +69,30 @@ test.describe("Client isolation (API)", () => {
     const res = await request.get("/api/flows");
     expect(res.status()).toBe(401);
   });
+
+  test("UC-ISO-NEW-NAMED-FLOW — tenant B does not see tenant A newly saved name", async ({
+    request,
+  }) => {
+    await loginApi(request, "tenant_a", "1234");
+    const createRes = await request.post("/api/flows", {
+      data: { name: "Nuevo flujo", type: "General" },
+    });
+    expect(createRes.ok(), await createRes.text()).toBeTruthy();
+    const created = (await createRes.json()) as { flow?: { id?: string } };
+    const flowId = created.flow?.id;
+    expect(flowId).toBeTruthy();
+
+    const uniqueName = `Flujo aislado A ${Date.now()}`;
+    const patchRes = await request.patch(`/api/flows/${flowId}`, { data: { name: uniqueName } });
+    expect(patchRes.ok(), await patchRes.text()).toBeTruthy();
+
+    await request.post("/api/auth/logout");
+
+    await loginApi(request, "tenant_b", "1234");
+    const resB = await request.get("/api/flows");
+    expect(resB.ok()).toBeTruthy();
+    const jsonB = (await resB.json()) as { flows?: Array<{ name?: string }> };
+    const namesB = (jsonB.flows ?? []).map((f) => f.name);
+    expect(namesB).not.toContain(uniqueName);
+  });
 });

@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { openCatalog } from "./helpers";
 
 test("UC-CATALOGO-LISTA — Ver el catálogo de flujos", async ({ page }) => {
-  await page.goto("/");
+  await openCatalog(page);
   await expect(page.getByRole("heading", { name: "Catálogo de flujos" })).toBeVisible();
   const table = page.getByTestId("catalog-table");
   await expect(table).toBeVisible({ timeout: 45_000 });
@@ -11,7 +12,7 @@ test("UC-CATALOGO-LISTA — Ver el catálogo de flujos", async ({ page }) => {
 });
 
 test("UC-CATALOGO-FILTROS — Filtrar flujos por texto, estado y tipo", async ({ page }) => {
-  await page.goto("/");
+  await openCatalog(page);
   await expect(page.getByTestId("catalog-table")).toBeVisible({ timeout: 45_000 });
 
   await page.getByTestId("catalog-search").fill("gasto");
@@ -29,9 +30,9 @@ test("UC-CATALOGO-FILTROS — Filtrar flujos por texto, estado y tipo", async ({
 });
 
 test("UC-CATALOGO-NUEVO — Crear un borrador nuevo", async ({ page }) => {
-  await page.goto("/");
+  await openCatalog(page);
   await page.getByTestId("catalog-new").click();
   await expect(page).toHaveURL(/\/diseno\/flow_/);
-  await expect(page.getByRole("heading", { name: "Nuevo flujo" })).toBeVisible();
+  await expect(page.getByTestId("designer-flow-name")).toHaveValue("Nuevo flujo");
   await expect(page.getByText(/Borrador/)).toBeVisible();
 });

@@ -1,7 +1,8 @@
 import { expect, test } from "@playwright/test";
+import { openCatalog } from "./helpers";
 
 test("UC-DISENO-CANVAS — Abrir el canvas React Flow", async ({ page }) => {
-  await page.goto("/");
+  await openCatalog(page);
   await expect(page.getByTestId("catalog-table")).toBeVisible();
   await page.getByRole("link", { name: "Abrir" }).first().click();
   await expect(page).toHaveURL(/\/diseno\//);
@@ -10,7 +11,7 @@ test("UC-DISENO-CANVAS — Abrir el canvas React Flow", async ({ page }) => {
 });
 
 test("UC-DISENO-VERSIONAR — Versionar un flujo listo", async ({ page }) => {
-  await page.goto("/");
+  await openCatalog(page);
   await page.getByTestId("catalog-status").selectOption("listo");
   const versionar = page.getByRole("button", { name: "Versionar" }).first();
   await expect(versionar).toBeVisible();
@@ -31,7 +32,7 @@ test("UC-DISENO-VERSIONAR — Versionar un flujo listo", async ({ page }) => {
 });
 
 test("UC-DISENO-CONFIRMAR — Validar al confirmar un borrador incompleto", async ({ page }) => {
-  await page.goto("/");
+  await openCatalog(page);
   await page.getByTestId("catalog-new").click();
   await expect(page).toHaveURL(/\/diseno\/flow_/);
   await page.getByRole("link", { name: "← Catálogo" }).click();

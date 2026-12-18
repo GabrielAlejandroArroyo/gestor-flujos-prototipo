@@ -19,6 +19,13 @@ export async function loginAsLuna(page: Page): Promise<void> {
   await expect(page).toHaveURL(/\/gestion/);
 }
 
+export async function openCatalog(page: Page): Promise<void> {
+  await loginAsLuna(page);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Catálogo de flujos" })).toBeVisible();
+  await expect(page.getByTestId("catalog-table")).toBeVisible({ timeout: 45_000 });
+}
+
 export async function importTestingFromUi(page: Page): Promise<void> {
   await page.goto("/datos");
   await page.getByTestId("import-testing").click();
