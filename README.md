@@ -48,8 +48,9 @@ Ver [`PLATINO.md`](PLATINO.md): prohibido push, deploy o Supabase en entornos Ac
 
 **Recomendado — solo mock:**
 
+Desde la raíz del repo:
+
 ```powershell
-cd "d:\gestor_flujos supabase"
 .\scripts\mock-local.ps1 -Build
 ```
 

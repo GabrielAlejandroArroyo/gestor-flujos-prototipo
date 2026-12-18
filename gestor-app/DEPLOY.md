@@ -58,7 +58,6 @@ Sin Supabase la app arranca pero usa **memoria volátil** (no apto para producci
 Recomendado — incluye guardia platino (no AccuOne/Accusys):
 
 ```powershell
-cd "d:\gestor_flujos supabase"
 .\scripts\gestor.ps1 help
 .\scripts\gestor.ps1 env-init
 .\scripts\gestor.ps1 docker-up
