@@ -15,11 +15,13 @@ import type {
 } from "@/lib/supabase/types";
 import { flowToRow, rowToFlowDefinition, type MockFlowDefinition } from "./flow-mapper";
 import { CLIENT_DEFAULT_ID } from "@/lib/auth/client-ids";
+import type { MockAppState } from "./memory-full-state";
 import {
   getFlowClientId,
   getMemoryState,
   setFlowClientId,
 } from "./memory-full-state";
+import { sliceAppStateForClient } from "./client-state";
 import { instanceToRow, rowToInstance } from "./instance-mapper";
 import {
   memoryGetFlowById,
@@ -40,6 +42,70 @@ async function resolveScopedClientId(): Promise<string | null> {
   const { getSessionAppUser } = await import("@/lib/auth/session");
   const user = await getSessionAppUser();
   return user?.client_id ?? null;
+}
+
+export class CrossTenantWriteError extends Error {
+  constructor() {
+    super("Resource belongs to another client.");
+    this.name = "CrossTenantWriteError";
+  }
+}
+
+function assertSameClient(
+  existingClientId: string | undefined,
+  sessionClientId: string | null,
+): void {
+  if (!sessionClientId || !existingClientId) return;
+  if (existingClientId !== sessionClientId) throw new CrossTenantWriteError();
+}
+
+async function filterMasterAuditByClient(
+  rows: MasterAuditRow[],
+  clientId: string,
+): Promise<MasterAuditRow[]> {
+  const state = getMemoryState();
+  const clientUserIds = new Set(
+    state.appUsers.filter((u) => u.client_id === clientId).map((u) => u.id),
+  );
+  if (!isSupabaseConfigured()) {
+    return rows.filter(
+      (a) =>
+        (a.user_id != null && clientUserIds.has(a.user_id)) ||
+        (a.ref_id != null &&
+          (state.masterDefinitions.some((d) => d.id === a.ref_id && d.client_id === clientId) ||
+            state.masterRecords.some((r) => r.id === a.ref_id && r.client_id === clientId) ||
+            state.entities.some((e) => e.id === a.ref_id && e.client_id === clientId))),
+    );
+  }
+  const client = createSupabaseServerClient();
+  if (!client) {
+    return rows.filter(
+      (a) =>
+        (a.user_id != null && clientUserIds.has(a.user_id)) ||
+        (a.ref_id != null &&
+          (state.masterDefinitions.some((d) => d.id === a.ref_id && d.client_id === clientId) ||
+            state.masterRecords.some((r) => r.id === a.ref_id && r.client_id === clientId) ||
+            state.entities.some((e) => e.id === a.ref_id && e.client_id === clientId))),
+    );
+  }
+  const [usersRes, defsRes, recsRes, entsRes] = await Promise.all([
+    client.from("app_users").select("id").eq("client_id", clientId),
+    client.from("master_definitions").select("id").eq("client_id", clientId),
+    client.from("master_records").select("id").eq("client_id", clientId),
+    client.from("entities").select("id").eq("client_id", clientId),
+  ]);
+  if (usersRes.error) throw new Error(usersRes.error.message);
+  const userIds = new Set(((usersRes.data ?? []) as { id: string }[]).map((r) => r.id));
+  const refIds = new Set(
+    [...(defsRes.data ?? []), ...(recsRes.data ?? []), ...(entsRes.data ?? [])].map(
+      (r) => (r as { id: string }).id,
+    ),
+  );
+  return rows.filter(
+    (a) =>
+      (a.user_id != null && userIds.has(a.user_id)) ||
+      (a.ref_id != null && refIds.has(a.ref_id)),
+  );
 }
 
 async function ensureSupabaseSeed(
@@ -148,6 +214,7 @@ export async function saveFlow(flow: MockFlowDefinition): Promise<MockFlowDefini
   if (!isSupabaseConfigured()) {
     const state = getMemoryState();
     const idx = state.flows.findIndex((f) => f.id === flow.id);
+    if (idx >= 0) assertSameClient(getFlowClientId(flow.id), sessionClientId);
     if (idx >= 0) state.flows[idx] = flow;
     else state.flows.push(flow);
     setFlowClientId(flow.id, clientId);
@@ -161,9 +228,16 @@ export async function saveFlow(flow: MockFlowDefinition): Promise<MockFlowDefini
   }
 
   const payload = { ...row, updated_at: now };
-  const { data: existing } = await client.from("flows").select("id").eq("id", flow.id).maybeSingle();
+  const { data: existing } = await client
+    .from("flows")
+    .select("id, client_id")
+    .eq("id", flow.id)
+    .maybeSingle();
   if (existing) {
-    const { error } = await client.from("flows").update(payload).eq("id", flow.id);
+    assertSameClient((existing as { client_id?: string }).client_id, sessionClientId);
+    let updateQuery = client.from("flows").update(payload).eq("id", flow.id);
+    if (sessionClientId) updateQuery = updateQuery.eq("client_id", sessionClientId);
+    const { error } = await updateQuery;
     if (error) throw new Error(error.message);
   } else {
     const { error } = await client.from("flows").insert({ ...payload, created_at: now });
@@ -291,18 +365,41 @@ export async function saveInstance(instance: FlowInstance): Promise<FlowInstance
   const flow = await getFlowById(instance.flowId);
   if (!flow) throw new Error("Flujo no encontrado o sin permiso.");
 
-  if (!isSupabaseConfigured()) return memorySaveInstance(instance);
+  if (!isSupabaseConfigured()) {
+    const sessionClientId = await resolveScopedClientId();
+    const existing = memoryGetInstance(instance.id);
+    if (existing) {
+      assertSameClient(getFlowClientId(existing.flowId), sessionClientId);
+    }
+    return memorySaveInstance(instance);
+  }
 
   const client = createSupabaseServerClient();
-  if (!client) return memorySaveInstance(instance);
+  if (!client) {
+    const sessionClientId = await resolveScopedClientId();
+    const existing = memoryGetInstance(instance.id);
+    if (existing) assertSameClient(getFlowClientId(existing.flowId), sessionClientId);
+    return memorySaveInstance(instance);
+  }
 
   const row = instanceToRow(instance, instance.flowId);
   const now = new Date().toISOString();
   const payload = { ...row, updated_at: now };
 
-  const { data: existing } = await client.from("instances").select("id").eq("id", instance.id).maybeSingle();
+  const sessionClientId = await resolveScopedClientId();
+  const { data: existing } = await client
+    .from("instances")
+    .select("id, flow_id")
+    .eq("id", instance.id)
+    .maybeSingle();
 
   if (existing) {
+    const { data: ownerFlow } = await client
+      .from("flows")
+      .select("client_id")
+      .eq("id", (existing as { flow_id: string }).flow_id)
+      .maybeSingle();
+    assertSameClient((ownerFlow as { client_id?: string } | null)?.client_id, sessionClientId);
     const { error } = await client.from("instances").update(payload).eq("id", instance.id);
     if (error) throw new Error(error.message);
   } else {
@@ -339,23 +436,43 @@ export async function listFlowTypes(): Promise<FlowTypeRow[]> {
   return listGenericTable("flow_types", () => getMemoryState().flowTypes);
 }
 
-export async function saveFlowType(row: FlowTypeRow): Promise<FlowTypeRow> {
-  const clientId = (await resolveScopedClientId()) ?? row.client_id;
-  if (!clientId) throw new Error("Missing client scope for flow type save");
+async function saveClientScopedRow<T extends { id: string; client_id: string; created_at?: string }>(
+  table: string,
+  row: T,
+  memoryKey: keyof MockAppState,
+  label: string,
+): Promise<T> {
+  const sessionClientId = await resolveScopedClientId();
+  const clientId = sessionClientId ?? row.client_id;
+  if (!clientId) throw new Error(`Missing client scope for ${label} save`);
   const now = new Date().toISOString();
-  const payload = { ...row, client_id: clientId, updated_at: now };
+  const payload = { ...row, client_id: clientId, updated_at: now } as T & { updated_at: string };
+  const state = getMemoryState();
+  const rows = state[memoryKey] as T[];
+  const idx = rows.findIndex((r) => r.id === row.id);
+  if (idx >= 0) assertSameClient(rows[idx]?.client_id, sessionClientId);
   if (isSupabaseConfigured()) {
     const client = createSupabaseServerClient();
     if (client) {
-      const { error } = await client.from("flow_types").upsert({ ...payload, created_at: row.created_at ?? now });
+      const { data: existing } = await client
+        .from(table)
+        .select("id, client_id")
+        .eq("id", row.id)
+        .maybeSingle();
+      if (existing) {
+        assertSameClient((existing as { client_id?: string }).client_id, sessionClientId);
+      }
+      const { error } = await client.from(table).upsert({ ...payload, created_at: row.created_at ?? now });
       if (error) throw new Error(error.message);
     }
   }
-  const state = getMemoryState();
-  const idx = state.flowTypes.findIndex((f) => f.id === row.id);
-  if (idx >= 0) state.flowTypes[idx] = payload;
-  else state.flowTypes.push({ ...payload, created_at: row.created_at ?? now });
-  return payload as FlowTypeRow;
+  if (idx >= 0) rows[idx] = { ...payload, created_at: row.created_at ?? now } as T;
+  else rows.push({ ...payload, created_at: row.created_at ?? now } as T);
+  return { ...payload, created_at: row.created_at ?? now } as T;
+}
+
+export async function saveFlowType(row: FlowTypeRow): Promise<FlowTypeRow> {
+  return saveClientScopedRow("flow_types", row, "flowTypes", "flow type");
 }
 
 export async function deleteFlowType(id: string): Promise<void> {
@@ -381,22 +498,7 @@ export async function listEntities(): Promise<EntityRow[]> {
 }
 
 export async function saveEntity(row: EntityRow): Promise<EntityRow> {
-  const clientId = (await resolveScopedClientId()) ?? row.client_id;
-  if (!clientId) throw new Error("Missing client scope for entity save");
-  const now = new Date().toISOString();
-  const payload = { ...row, client_id: clientId, updated_at: now };
-  if (isSupabaseConfigured()) {
-    const client = createSupabaseServerClient();
-    if (client) {
-      const { error } = await client.from("entities").upsert({ ...payload, created_at: row.created_at ?? now });
-      if (error) throw new Error(error.message);
-    }
-  }
-  const state = getMemoryState();
-  const idx = state.entities.findIndex((e) => e.id === row.id);
-  if (idx >= 0) state.entities[idx] = payload;
-  else state.entities.push({ ...payload, created_at: row.created_at ?? now });
-  return payload;
+  return saveClientScopedRow("entities", row, "entities", "entity");
 }
 
 export async function deleteEntity(id: string): Promise<void> {
@@ -422,24 +524,7 @@ export async function listMasterDefinitions(): Promise<MasterDefinitionRow[]> {
 }
 
 export async function saveMasterDefinition(row: MasterDefinitionRow): Promise<MasterDefinitionRow> {
-  const clientId = (await resolveScopedClientId()) ?? row.client_id;
-  if (!clientId) throw new Error("Missing client scope for master definition save");
-  const now = new Date().toISOString();
-  const payload = { ...row, client_id: clientId, updated_at: now };
-  if (isSupabaseConfigured()) {
-    const client = createSupabaseServerClient();
-    if (client) {
-      const { error } = await client
-        .from("master_definitions")
-        .upsert({ ...payload, created_at: row.created_at ?? now });
-      if (error) throw new Error(error.message);
-    }
-  }
-  const state = getMemoryState();
-  const idx = state.masterDefinitions.findIndex((d) => d.id === row.id);
-  if (idx >= 0) state.masterDefinitions[idx] = payload;
-  else state.masterDefinitions.push({ ...payload, created_at: row.created_at ?? now });
-  return payload;
+  return saveClientScopedRow("master_definitions", row, "masterDefinitions", "master definition");
 }
 
 export async function deleteMasterDefinition(id: string): Promise<void> {
@@ -467,24 +552,7 @@ export async function listMasterRecords(definitionId?: string): Promise<MasterRe
 }
 
 export async function saveMasterRecord(row: MasterRecordRow): Promise<MasterRecordRow> {
-  const clientId = (await resolveScopedClientId()) ?? row.client_id;
-  if (!clientId) throw new Error("Missing client scope for master record save");
-  const now = new Date().toISOString();
-  const payload = { ...row, client_id: clientId, updated_at: now };
-  if (isSupabaseConfigured()) {
-    const client = createSupabaseServerClient();
-    if (client) {
-      const { error } = await client
-        .from("master_records")
-        .upsert({ ...payload, created_at: row.created_at ?? now });
-      if (error) throw new Error(error.message);
-    }
-  }
-  const state = getMemoryState();
-  const idx = state.masterRecords.findIndex((r) => r.id === row.id);
-  if (idx >= 0) state.masterRecords[idx] = payload;
-  else state.masterRecords.push({ ...payload, created_at: row.created_at ?? now });
-  return payload;
+  return saveClientScopedRow("master_records", row, "masterRecords", "master record");
 }
 
 export async function deleteMasterRecord(id: string): Promise<void> {
@@ -506,18 +574,25 @@ export async function deleteMasterRecord(id: string): Promise<void> {
 }
 
 export async function listMasterAudit(limit = 200): Promise<MasterAuditRow[]> {
+  const clientId = await resolveScopedClientId();
+  let rows: MasterAuditRow[];
   if (!isSupabaseConfigured()) {
-    return getMemoryState().masterAudit.slice(0, limit);
+    rows = getMemoryState().masterAudit.slice(0, limit);
+  } else {
+    const client = createSupabaseServerClient();
+    if (!client) rows = getMemoryState().masterAudit.slice(0, limit);
+    else {
+      const { data, error } = await client
+        .from("master_audit")
+        .select("*")
+        .order("at", { ascending: false })
+        .limit(limit);
+      if (error) throw new Error(error.message);
+      rows = (data ?? []) as MasterAuditRow[];
+    }
   }
-  const client = createSupabaseServerClient();
-  if (!client) return getMemoryState().masterAudit.slice(0, limit);
-  const { data, error } = await client
-    .from("master_audit")
-    .select("*")
-    .order("at", { ascending: false })
-    .limit(limit);
-  if (error) throw new Error(error.message);
-  return (data ?? []) as MasterAuditRow[];
+  if (!clientId) return rows;
+  return filterMasterAuditByClient(rows, clientId);
 }
 
 export async function appendMasterAudit(entry: MasterAuditRow): Promise<void> {
@@ -574,4 +649,8 @@ export async function saveAppUser(row: AppUserRow): Promise<AppUserRow> {
 
 export function getAppStateSnapshot() {
   return getMemoryState();
+}
+
+export function getClientAppStateSnapshot(clientId: string): MockAppState {
+  return sliceAppStateForClient(getMemoryState(), clientId);
 }

@@ -29,6 +29,7 @@ interface MockStorageV3 {
     name: string;
     description?: string;
     entityIds: string[];
+    clientId?: string;
   }>;
   masterRecords: Array<Record<string, unknown> & { id: string; definitionId: string }>;
   masterAuditLog: Array<Record<string, unknown> & { id: string }>;
@@ -90,7 +91,7 @@ export function parseBootstrapToAppState(bootstrap: BootstrapFile): MockAppState
     name: d.name,
     description: d.description ?? null,
     entity_ids: d.entityIds ?? [],
-    client_id: CLIENT_DEFAULT_ID,
+    client_id: d.clientId ?? CLIENT_DEFAULT_ID,
     created_at: ts,
     updated_at: ts,
   }));
@@ -159,8 +160,13 @@ export function parseBootstrapToAppState(bootstrap: BootstrapFile): MockAppState
   };
 }
 
+export interface MockExportOptions {
+  omitPasswords?: boolean;
+}
+
 /** Formato export compatible con el mock (localStorage). */
-export function appStateToMockExport(state: MockAppState): BootstrapFile {
+export function appStateToMockExport(state: MockAppState, options?: MockExportOptions): BootstrapFile {
+  const omitPasswords = options?.omitPasswords === true;
   const ts = new Date().toISOString();
   const payload: MockStorageV3 = {
     flows: state.flows,
@@ -208,16 +214,18 @@ export function appStateToMockExport(state: MockAppState): BootstrapFile {
     entries: {
       gestor_flujos_prototipo_v3: JSON.stringify(payload),
       gestor_flujos_auth_users_v1: JSON.stringify({
-        users: state.appUsers.map((u) => ({
-          id: u.id,
-          username: u.username,
-          displayName: u.display_name,
-          password: u.password,
-          active: u.active,
-          avatarSeed: u.avatar_seed ?? undefined,
-          isSystem: u.is_system,
-          loginAllowed: u.login_allowed,
-        })),
+        users: state.appUsers.map((u) => {
+          const base = {
+            id: u.id,
+            username: u.username,
+            displayName: u.display_name,
+            active: u.active,
+            avatarSeed: u.avatar_seed ?? undefined,
+            isSystem: u.is_system,
+            loginAllowed: u.login_allowed,
+          };
+          return omitPasswords ? base : { ...base, password: u.password };
+        }),
       }),
     },
   };

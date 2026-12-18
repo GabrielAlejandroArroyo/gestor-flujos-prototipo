@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import type { AppUserRow } from "@/lib/supabase/types";
 import { findAppUserById, findAppUserByUsername } from "@/lib/db/repository";
+import { openSessionCookieValue, sealSessionCookieValue } from "@/lib/auth/session-cookie";
 
 const COOKIE_NAME = "gestor_mock_session";
 
@@ -35,7 +36,8 @@ export async function loginWithPassword(
 
 export async function setSessionCookie(user: SessionUser): Promise<void> {
   const jar = await cookies();
-  jar.set(COOKIE_NAME, JSON.stringify(user), {
+  const payload = JSON.stringify(user);
+  jar.set(COOKIE_NAME, sealSessionCookieValue(payload), {
     httpOnly: true,
     sameSite: "lax",
     path: "/",
@@ -53,7 +55,9 @@ export async function getSessionUser(): Promise<SessionUser | null> {
   const raw = jar.get(COOKIE_NAME)?.value;
   if (!raw) return null;
   try {
-    const parsed = JSON.parse(raw) as SessionUser;
+    const opened = openSessionCookieValue(raw);
+    if (!opened) return null;
+    const parsed = JSON.parse(opened) as SessionUser;
     const row = await findAppUserById(parsed.id);
     if (!row?.active || !row.login_allowed) return null;
     if (parsed.clientId && parsed.clientId !== row.client_id) return null;

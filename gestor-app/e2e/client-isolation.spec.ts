@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { expect, test } from "@playwright/test";
 
 async function loginApi(
@@ -13,10 +11,16 @@ async function loginApi(
 
 test.describe("Client isolation (API)", () => {
   test.beforeAll(async ({ request }) => {
-    const fixturePath = path.join(__dirname, "fixtures", "two-clients-bootstrap.json");
-    const raw = await readFile(fixturePath, "utf8");
-    const bootstrap = JSON.parse(raw) as Record<string, unknown>;
-    const res = await request.post("/api/data/import", { data: bootstrap });
+    const res = await request.post("/api/data/import", {
+      data: { useE2eTwoClientsFixture: true },
+    });
+    expect(res.ok(), await res.text()).toBeTruthy();
+  });
+
+  test.afterAll(async ({ request }) => {
+    const res = await request.post("/api/data/import", {
+      data: { useTestingBootstrap: true },
+    });
     expect(res.ok(), await res.text()).toBeTruthy();
   });
 
@@ -42,10 +46,22 @@ test.describe("Client isolation (API)", () => {
 
   test("UC-ISO-MASTERS — master definitions are tenant-scoped", async ({ request }) => {
     await loginApi(request, "tenant_a", "1234");
-    const res = await request.get("/api/master-definitions");
-    expect(res.ok()).toBeTruthy();
-    const json = (await res.json()) as { definitions?: unknown[] };
-    expect(Array.isArray(json.definitions)).toBe(true);
+    const resA = await request.get("/api/master-definitions");
+    expect(resA.ok()).toBeTruthy();
+    const jsonA = (await resA.json()) as { definitions?: Array<{ name?: string }> };
+    const namesA = (jsonA.definitions ?? []).map((d) => d.name);
+    expect(namesA).toContain("Maestro exclusivo A");
+    expect(namesA).not.toContain("Maestro exclusivo B");
+
+    await request.post("/api/auth/logout");
+
+    await loginApi(request, "tenant_b", "1234");
+    const resB = await request.get("/api/master-definitions");
+    expect(resB.ok()).toBeTruthy();
+    const jsonB = (await resB.json()) as { definitions?: Array<{ name?: string }> };
+    const namesB = (jsonB.definitions ?? []).map((d) => d.name);
+    expect(namesB).toContain("Maestro exclusivo B");
+    expect(namesB).not.toContain("Maestro exclusivo A");
   });
 
   test("UC-ISO-UNAUTH — flows API requires session", async ({ request }) => {

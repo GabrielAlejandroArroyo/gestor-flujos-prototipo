@@ -1,10 +1,15 @@
-import { getAppStateSnapshot } from "@/lib/db/repository";
+import { getClientAppStateSnapshot } from "@/lib/db/repository";
 import { appStateToMockExport } from "@/lib/mock/bootstrap";
+import { requireSessionAppUser, isAuthError } from "@/lib/auth/client-scope";
 import { NextResponse } from "next/server";
 
 export async function GET(): Promise<NextResponse> {
   try {
-    const payload = appStateToMockExport(getAppStateSnapshot());
+    const auth = await requireSessionAppUser();
+    if (isAuthError(auth)) return auth;
+    const payload = appStateToMockExport(getClientAppStateSnapshot(auth.client_id), {
+      omitPasswords: true,
+    });
     return NextResponse.json(payload);
   } catch (err) {
     const message = err instanceof Error ? err.message : "Error al exportar";
