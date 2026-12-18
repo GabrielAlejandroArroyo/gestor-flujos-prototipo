@@ -8,9 +8,11 @@ export function memoryListReadyFlows(): FlowDefinition[] {
     .map((f) => ({ ...f }));
 }
 
-export function memoryGetFlowById(flowId: string): FlowDefinition | null {
+export function memoryGetFlowById(flowId: string, clientId?: string): FlowDefinition | null {
   const flow = getMemoryState().flows.find((f) => f.id === flowId);
-  return flow ? { ...flow } : null;
+  if (!flow) return null;
+  if (clientId && getMemoryState().flowClientById[flowId] !== clientId) return null;
+  return { ...flow };
 }
 
 export function memorySaveInstance(instance: FlowInstance): FlowInstance {

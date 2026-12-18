@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { importAppState } from "@/lib/db/import-state";
+import { assignDemoTenants, ensureDefaultClientOnState } from "@/lib/mock/demo-tenants";
 import { parseBootstrapToAppState, type BootstrapFile } from "@/lib/mock/bootstrap";
 import { NextResponse } from "next/server";
 
@@ -20,20 +21,25 @@ async function loadTestingBootstrap(): Promise<BootstrapFile> {
 export async function POST(request: Request): Promise<NextResponse> {
   try {
     let bootstrap: BootstrapFile;
+    let useTestingBootstrap = false;
     const contentType = request.headers.get("content-type") ?? "";
     if (contentType.includes("application/json")) {
       const body = (await request.json()) as BootstrapFile | { useTestingBootstrap?: boolean };
       if ("useTestingBootstrap" in body && body.useTestingBootstrap) {
         bootstrap = await loadTestingBootstrap();
+        useTestingBootstrap = true;
       } else if ("entries" in body) {
         bootstrap = body;
       } else {
         bootstrap = await loadTestingBootstrap();
+        useTestingBootstrap = true;
       }
     } else {
       bootstrap = await loadTestingBootstrap();
+      useTestingBootstrap = true;
     }
-    const state = parseBootstrapToAppState(bootstrap);
+    let state = parseBootstrapToAppState(bootstrap);
+    state = useTestingBootstrap ? assignDemoTenants(state) : ensureDefaultClientOnState(state);
     await importAppState(state);
     return NextResponse.json({
       ok: true,

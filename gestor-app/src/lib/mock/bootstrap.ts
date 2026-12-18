@@ -1,5 +1,7 @@
 import type { FlowInstance } from "@/lib/engine/flow-types";
+import { CLIENT_DEFAULT_ID } from "@/lib/auth/client-ids";
 import type { MockAppState } from "@/lib/db/memory-full-state";
+import type { ClientRow } from "@/lib/supabase/types";
 import type { MockFlowDefinition } from "@/lib/db/flow-mapper";
 import type {
   AppUserRow,
@@ -42,8 +44,11 @@ interface AuthStorage {
     avatarSeed?: string;
     isSystem: boolean;
     loginAllowed: boolean;
+    clientId?: string;
   }>;
 }
+
+type FlowWithTenant = MockFlowDefinition & { clientId?: string };
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -58,10 +63,16 @@ export function parseBootstrapToAppState(bootstrap: BootstrapFile): MockAppState
   const auth = authRaw ? (JSON.parse(authRaw) as AuthStorage) : { users: [] };
   const ts = nowIso();
 
+  const flowClientById: Record<string, string> = {};
+  for (const flow of (main.flows ?? []) as FlowWithTenant[]) {
+    flowClientById[flow.id] = flow.clientId ?? CLIENT_DEFAULT_ID;
+  }
+
   const flowTypes: FlowTypeRow[] = (main.flowTypes ?? []).map((ft) => ({
     id: ft.id,
     name: ft.name,
     description: ft.description ?? null,
+    client_id: CLIENT_DEFAULT_ID,
     created_at: ts,
     updated_at: ts,
   }));
@@ -69,6 +80,7 @@ export function parseBootstrapToAppState(bootstrap: BootstrapFile): MockAppState
   const entities: EntityRow[] = (main.entities ?? []).map((e) => ({
     id: e.id,
     payload: e as Record<string, unknown>,
+    client_id: CLIENT_DEFAULT_ID,
     created_at: ts,
     updated_at: ts,
   }));
@@ -78,6 +90,7 @@ export function parseBootstrapToAppState(bootstrap: BootstrapFile): MockAppState
     name: d.name,
     description: d.description ?? null,
     entity_ids: d.entityIds ?? [],
+    client_id: CLIENT_DEFAULT_ID,
     created_at: ts,
     updated_at: ts,
   }));
@@ -90,6 +103,7 @@ export function parseBootstrapToAppState(bootstrap: BootstrapFile): MockAppState
     version: typeof r.version === "number" ? r.version : null,
     values: (r.values as Record<string, unknown>) ?? {},
     history: (r.history as unknown[]) ?? [],
+    client_id: CLIENT_DEFAULT_ID,
     created_at: String(r.createdAt ?? ts),
     updated_at: String(r.updatedAt ?? ts),
   }));
@@ -116,12 +130,25 @@ export function parseBootstrapToAppState(bootstrap: BootstrapFile): MockAppState
     avatar_seed: u.avatarSeed ?? null,
     is_system: u.isSystem,
     login_allowed: u.loginAllowed,
+    client_id: u.clientId ?? CLIENT_DEFAULT_ID,
     created_at: ts,
     updated_at: ts,
   }));
 
+  const clients: ClientRow[] = [
+    {
+      id: CLIENT_DEFAULT_ID,
+      name: "Cliente por defecto",
+      slug: "default",
+      created_at: ts,
+      updated_at: ts,
+    },
+  ];
+
   return {
+    clients,
     flows: main.flows ?? [],
+    flowClientById,
     instances: main.instances ?? [],
     flowTypes,
     entities,
