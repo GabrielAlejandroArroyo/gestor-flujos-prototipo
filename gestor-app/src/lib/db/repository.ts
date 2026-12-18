@@ -291,10 +291,12 @@ export async function activateFlow(flowId: string): Promise<{ ok: boolean; error
   return { ok: true };
 }
 
-export async function versionFlow(sourceFlowId: string): Promise<{ flow?: MockFlowDefinition; error?: string }> {
+export async function versionFlow(
+  sourceFlowId: string,
+): Promise<{ flow?: MockFlowDefinition; error?: string; existingDraftId?: string }> {
   const flows = await listFlows();
-  const { flow, error } = createVersionDraft(flows, sourceFlowId);
-  if (error || !flow) return { error: error ?? "No se pudo versionar." };
+  const { flow, error, existingDraftId } = createVersionDraft(flows, sourceFlowId);
+  if (error || !flow) return { error: error ?? "No se pudo versionar.", existingDraftId };
   await saveFlow(flow);
   return { flow };
 }

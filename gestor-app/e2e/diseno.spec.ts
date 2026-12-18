@@ -33,11 +33,15 @@ test("UC-DISENO-VERSIONAR — Versionar un flujo listo", async ({ page }) => {
 
 test("UC-DISENO-CONFIRMAR — Validar al confirmar un borrador incompleto", async ({ page }) => {
   await openCatalog(page);
-  await page.getByTestId("catalog-new").click();
-  await expect(page).toHaveURL(/\/diseno\/flow_/);
-  await page.getByRole("link", { name: "← Catálogo" }).click();
-  await expect(page.getByTestId("catalog-table")).toBeVisible();
-  await page.getByTestId("catalog-search").fill("Nuevo flujo");
-  await page.getByRole("button", { name: "Confirmar" }).first().click();
-  await expect(page.getByText(/Start Event|inválido|no es editable|Confirmar/i).first()).toBeVisible();
+  const res = await page.request.post("/api/flows", {
+    data: { name: `Borrador incompleto ${Date.now()}`, type: "General", nodes: [] },
+  });
+  expect(res.status(), await res.text()).toBe(201);
+  const { flow } = (await res.json()) as { flow: { id: string } };
+
+  await page.goto(`/diseno/${flow.id}`);
+  await page.getByTestId("designer-activate").click();
+  await expect(page.getByText(/Start Event/).first()).toBeVisible();
+  await expect(page.getByTestId("designer-activate")).toBeVisible();
+  await expect(page.locator(".designer-meta")).toContainText("Borrador");
 });

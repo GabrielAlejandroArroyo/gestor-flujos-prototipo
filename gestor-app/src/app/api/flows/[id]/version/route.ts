@@ -11,7 +11,10 @@ export async function POST(_request: Request, ctx: RouteCtx): Promise<NextRespon
     const { id } = await ctx.params;
     const result = await versionFlow(id);
     if (result.error) {
-      return NextResponse.json({ error: result.error }, { status: 400 });
+      return NextResponse.json(
+        { error: result.error, existingDraftId: result.existingDraftId },
+        { status: 400 },
+      );
     }
     return NextResponse.json({ flow: result.flow }, { status: 201 });
   } catch (err) {

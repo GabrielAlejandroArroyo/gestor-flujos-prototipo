@@ -4,6 +4,31 @@ import type { MockFlowDefinition } from "@/lib/db/flow-mapper";
 import { createId } from "@/lib/ids";
 import { NextResponse } from "next/server";
 
+function starterGraph(): Pick<MockFlowDefinition, "nodes" | "transitions"> {
+  const startId = createId("node");
+  const taskId = createId("node");
+  const endId = createId("node");
+  return {
+    nodes: [
+      { id: startId, kind: "inicio", name: "Inicio", x: 120, y: 180, usedParamIds: [] },
+      {
+        id: taskId,
+        kind: "automatica",
+        name: "Tarea automática",
+        x: 320,
+        y: 180,
+        usedParamIds: [],
+        integration: { executionMode: "mock", mockResponse: { ok: true } },
+      },
+      { id: endId, kind: "fin", name: "Fin", x: 520, y: 180, usedParamIds: [] },
+    ],
+    transitions: [
+      { id: createId("tr"), fromId: startId, toId: taskId, condition: "siempre", lineType: "sequence" },
+      { id: createId("tr"), fromId: taskId, toId: endId, condition: "siempre", lineType: "sequence" },
+    ],
+  };
+}
+
 export async function GET(request: Request): Promise<NextResponse> {
   try {
     const auth = await requireSessionAppUser();
@@ -32,10 +57,20 @@ export async function POST(request: Request): Promise<NextResponse> {
     const auth = await requireSessionAppUser();
     if (isAuthError(auth)) return auth;
     const body = (await request.json()) as Partial<MockFlowDefinition>;
-    const id = body.id ?? createId("flow");
+    if (
+      (body.nodes !== undefined && !Array.isArray(body.nodes)) ||
+      (body.transitions !== undefined && !Array.isArray(body.transitions))
+    ) {
+      return NextResponse.json({ error: "Definición de flujo inválida." }, { status: 400 });
+    }
+    const id = createId("flow");
     const trimmedName =
       typeof body.name === "string" ? body.name.trim() : "";
     const name = trimmedName || "Nuevo flujo";
+    const graph =
+      body.nodes === undefined
+        ? starterGraph()
+        : { nodes: body.nodes, transitions: body.transitions ?? [] };
     const flow: MockFlowDefinition = {
       id,
       name,
@@ -43,8 +78,8 @@ export async function POST(request: Request): Promise<NextResponse> {
       description: body.description,
       status: "borrador",
       inputParams: body.inputParams ?? [],
-      nodes: body.nodes ?? [],
-      transitions: body.transitions ?? [],
+      nodes: graph.nodes,
+      transitions: graph.transitions,
       screens: body.screens ?? {},
       lineageId: id,
       version: null,

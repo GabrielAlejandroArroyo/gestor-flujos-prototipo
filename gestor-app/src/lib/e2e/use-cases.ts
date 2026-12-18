@@ -184,10 +184,10 @@ export const USE_CASES: UseCaseDefinition[] = [
     title: "Validar al confirmar un borrador incompleto",
     persona: "analista",
     personaLabel: PERSONA_LABELS.analista,
-    route: "/",
+    route: "/diseno/[flowId]",
     perspective:
       "Intenté publicar un borrador vacío. El sistema me frena con la validación BPMN.",
-    steps: ["Crear borrador", "Volver al catálogo", "Pulsar Confirmar"],
+    steps: ["Abrir un borrador sin nodos en el diseñador", "Pulsar Confirmar"],
     expected: "Error de validación (falta Start Event) y el flujo sigue en borrador.",
     spec: "e2e/diseno.spec.ts",
   },
