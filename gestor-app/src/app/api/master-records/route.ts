@@ -1,3 +1,4 @@
+import { isAuthError, requireSessionAppUser } from "@/lib/auth/client-scope";
 import { createId } from "@/lib/ids";
 import {
   appendMasterAudit,
@@ -6,11 +7,12 @@ import {
   listMasterRecords,
   saveMasterRecord,
 } from "@/lib/db/repository";
-import { getSessionAppUser } from "@/lib/auth/session";
 import { NextResponse } from "next/server";
 
 export async function GET(request: Request): Promise<NextResponse> {
   try {
+    const auth = await requireSessionAppUser();
+    if (isAuthError(auth)) return auth;
     const definitionId = new URL(request.url).searchParams.get("definitionId") ?? undefined;
     const records = await listMasterRecords(definitionId);
     return NextResponse.json({ records });
@@ -22,6 +24,8 @@ export async function GET(request: Request): Promise<NextResponse> {
 
 export async function POST(request: Request): Promise<NextResponse> {
   try {
+    const auth = await requireSessionAppUser();
+    if (isAuthError(auth)) return auth;
     const body = (await request.json()) as {
       id?: string;
       definitionId: string;
@@ -39,15 +43,15 @@ export async function POST(request: Request): Promise<NextResponse> {
       version: 1,
       values: body.values ?? {},
       history: [],
+      client_id: auth.client_id,
       created_at: now,
       updated_at: now,
     });
-    const user = await getSessionAppUser();
     await appendMasterAudit({
       id: createId("masterAudit"),
       at: now,
-      user_id: user?.id ?? null,
-      user_label: user?.display_name ?? null,
+      user_id: auth.id ?? null,
+      user_label: auth.display_name ?? null,
       area: "masterRecord",
       action: body.id ? "update" : "create",
       ref_id: id,
@@ -64,6 +68,8 @@ export async function POST(request: Request): Promise<NextResponse> {
 
 export async function DELETE(request: Request): Promise<NextResponse> {
   try {
+    const auth = await requireSessionAppUser();
+    if (isAuthError(auth)) return auth;
     const id = new URL(request.url).searchParams.get("id");
     if (!id) return NextResponse.json({ error: "Falta id" }, { status: 400 });
     await deleteMasterRecord(id);

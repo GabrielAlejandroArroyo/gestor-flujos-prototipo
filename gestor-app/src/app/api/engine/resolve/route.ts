@@ -1,3 +1,4 @@
+import { isAuthError, requireSessionAppUser } from "@/lib/auth/client-scope";
 import { getInstance, saveInstance } from "@/lib/db/repository";
 import {
   advanceAutomatic,
@@ -19,6 +20,8 @@ interface ResolveBody {
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
+    const auth = await requireSessionAppUser();
+    if (isAuthError(auth)) return auth;
     const body = (await request.json()) as ResolveBody;
     const instanceId = body.instanceId;
     if (!instanceId) {
