@@ -55,17 +55,18 @@ export function sortFlowsForCatalog(flows: MockFlowDefinition[]): MockFlowDefini
 export function createVersionDraft(
   flows: MockFlowDefinition[],
   sourceFlowId: string,
-): { flow?: MockFlowDefinition; error?: string } {
+): { flow?: MockFlowDefinition; error?: string; existingDraftId?: string } {
   const source = flows.find((f) => f.id === sourceFlowId);
   if (!source) return { error: "Flujo no encontrado." };
   if (source.status !== "listo") {
     return { error: "Solo podés versionar un flujo en estado listo." };
   }
   const lineageId = source.lineageId ?? source.id;
-  if (findDraftInLineage(flows, lineageId)) {
+  const existingDraft = findDraftInLineage(flows, lineageId);
+  if (existingDraft) {
     return {
-      error:
-        "Ya hay un borrador en este flujo. Confirmalo o eliminálo antes de versionar de nuevo.",
+      error: "Ya hay un borrador en este flujo. Confirmalo o eliminalo antes de crear otra versión.",
+      existingDraftId: existingDraft.id,
     };
   }
 
@@ -111,7 +112,7 @@ export function publishFlow(
   if (existingListo && existingListo.id !== flow.id) {
     return {
       ok: false,
-      error: "Ya existe una versión listo en este flujo. Usá Versionar para crear un borrador.",
+      error: "Ya existe una versión listo en este flujo. Usá Nueva versión o Versionar para crear un borrador.",
     };
   }
 

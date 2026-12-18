@@ -23,6 +23,7 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const [existingDraftId, setExistingDraftId] = useState<string | null>(null);
   const router = useRouter();
 
   const dirty = useMemo(() => {
@@ -93,9 +94,15 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
   async function createVersion(): Promise<void> {
     setLifecycleBusy(true);
     setError(null);
+    setExistingDraftId(null);
     try {
       const res = await fetch(`/api/flows/${flowId}/version`, { method: "POST" });
-      const json = (await res.json()) as { flow?: MockFlowDefinition; error?: string };
+      const json = (await res.json()) as {
+        flow?: MockFlowDefinition;
+        error?: string;
+        existingDraftId?: string;
+      };
+      if (json.existingDraftId) setExistingDraftId(json.existingDraftId);
       if (!res.ok || !json.flow?.id) throw new Error(json.error ?? "No se pudo crear la versión");
       router.push(`/diseno/${json.flow.id}`);
     } catch (e: unknown) {
@@ -113,6 +120,7 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
   }
 
   const editable = flow.status === "borrador";
+  const busy = saving || lifecycleBusy;
 
   return (
     <section className="panel designer-panel">
@@ -130,7 +138,7 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
             className="designer-flow-name panel-title"
             type="text"
             value={flow.name}
-            disabled={!editable}
+            disabled={!editable || busy}
             onChange={(e) => {
               const nextName = e.target.value;
               setFlow({ ...flow, name: nextName });
@@ -149,7 +157,7 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
           <button
             type="button"
             className="btn btn-primary"
-            disabled={!dirty || saving || !editable}
+            disabled={!dirty || !editable || busy}
             onClick={() => save()}
           >
             {saving ? "Guardando…" : "Guardar"}
@@ -178,9 +186,22 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
           ) : null}
         </div>
       </div>
-      {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
+      {error ? (
+        <p style={{ color: "var(--danger)" }}>
+          {error}
+          {existingDraftId ? (
+            <>
+              {" "}
+              <Link href={`/diseno/${existingDraftId}`} data-testid="designer-existing-draft">
+                Abrir borrador en curso
+              </Link>
+            </>
+          ) : null}
+        </p>
+      ) : null}
       <DesignerFlowCanvas
         flow={flow}
+        busy={busy}
         onFlowChange={(updated) => {
           setFlow(updated as MockFlowDefinition);
         }}

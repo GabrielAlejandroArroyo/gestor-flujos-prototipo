@@ -57,7 +57,13 @@ export async function POST(request: Request): Promise<NextResponse> {
     const auth = await requireSessionAppUser();
     if (isAuthError(auth)) return auth;
     const body = (await request.json()) as Partial<MockFlowDefinition>;
-    const id = body.id ?? createId("flow");
+    if (
+      (body.nodes !== undefined && !Array.isArray(body.nodes)) ||
+      (body.transitions !== undefined && !Array.isArray(body.transitions))
+    ) {
+      return NextResponse.json({ error: "Definición de flujo inválida." }, { status: 400 });
+    }
+    const id = createId("flow");
     const trimmedName =
       typeof body.name === "string" ? body.name.trim() : "";
     const name = trimmedName || "Nuevo flujo";

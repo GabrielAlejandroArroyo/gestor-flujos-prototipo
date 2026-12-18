@@ -95,6 +95,7 @@ test.describe("Flow lifecycle (API)", () => {
 
     const secondVersion = await request.post(`/api/flows/${v1.id}/version`);
     expect(secondVersion.status()).toBe(400);
+    expect(((await secondVersion.json()) as { existingDraftId?: string }).existingDraftId).toBe(v2.id);
 
     const publishV2 = await request.post(`/api/flows/${v2.id}/activate`);
     expect(publishV2.status(), await publishV2.text()).toBe(200);
@@ -111,6 +112,24 @@ test.describe("Flow lifecycle (API)", () => {
     const readyIds = ((await ready.json()) as { flows: ApiFlow[] }).flows.map((f) => f.id);
     expect(readyIds).toContain(v2.id);
     expect(readyIds).not.toContain(v1.id);
+  });
+
+  test("UC-LIFE-CREATE-ID — creating a flow with an existing id never overwrites a listo flow", async ({
+    request,
+  }) => {
+    await loginApi(request, "tenant_a");
+    const v1 = await createDraft(request, { name: `Protegido ${Date.now()}` });
+    expect((await request.post(`/api/flows/${v1.id}/activate`)).status()).toBe(200);
+
+    const created = await createDraft(request, { id: v1.id, name: "Intento pisar" });
+    expect(created.id).not.toBe(v1.id);
+
+    const v1After = await getFlow(request, v1.id);
+    expect(v1After.status).toBe("listo");
+    expect(v1After.name).toBe(v1.name);
+
+    const invalid = await request.post("/api/flows", { data: { name: "Sin nodos", nodes: null } });
+    expect(invalid.status()).toBe(400);
   });
 
   test("UC-LIFE-TENANT — another tenant cannot confirm or version a flow", async ({ request }) => {
