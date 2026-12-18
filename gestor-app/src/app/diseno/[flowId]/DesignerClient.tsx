@@ -4,6 +4,7 @@ import DesignerFlowCanvas from "@/components/flows/DesignerFlowCanvas";
 import type { MockFlowDefinition } from "@/lib/db/flow-mapper";
 import { flowStatusLabel } from "@/lib/flow-lifecycle";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 function definitionSignature(flow: MockFlowDefinition): string {
@@ -21,6 +22,8 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
   const [savedSnapshot, setSavedSnapshot] = useState<MockFlowDefinition | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [lifecycleBusy, setLifecycleBusy] = useState(false);
+  const router = useRouter();
 
   const dirty = useMemo(() => {
     if (!flow || !savedSnapshot) return false;
@@ -40,13 +43,13 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
     load().catch((e: unknown) => setError(e instanceof Error ? e.message : "Error"));
   }, [load]);
 
-  async function save(next?: MockFlowDefinition): Promise<void> {
+  async function save(next?: MockFlowDefinition): Promise<boolean> {
     const payload = next ?? flow;
-    if (!payload) return;
+    if (!payload) return false;
     const trimmedName = payload.name.trim();
     if (!trimmedName) {
       setError("El nombre del flujo no puede quedar vacío.");
-      return;
+      return false;
     }
     const toSave: MockFlowDefinition = { ...payload, name: trimmedName };
     setSaving(true);
@@ -62,10 +65,42 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
       const saved = json.flow ?? toSave;
       setFlow(saved);
       setSavedSnapshot(saved);
+      return true;
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Error");
+      return false;
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function confirmFlow(): Promise<void> {
+    if (dirty && !(await save())) return;
+    setLifecycleBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/flows/${flowId}/activate`, { method: "POST" });
+      const json = (await res.json()) as { error?: string };
+      if (!res.ok) throw new Error(json.error ?? "No se pudo confirmar");
+      await load();
     } catch (e: unknown) {
       setError(e instanceof Error ? e.message : "Error");
     } finally {
-      setSaving(false);
+      setLifecycleBusy(false);
+    }
+  }
+
+  async function createVersion(): Promise<void> {
+    setLifecycleBusy(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/flows/${flowId}/version`, { method: "POST" });
+      const json = (await res.json()) as { flow?: MockFlowDefinition; error?: string };
+      if (!res.ok || !json.flow?.id) throw new Error(json.error ?? "No se pudo crear la versión");
+      router.push(`/diseno/${json.flow.id}`);
+    } catch (e: unknown) {
+      setError(e instanceof Error ? e.message : "Error");
+      setLifecycleBusy(false);
     }
   }
 
@@ -119,6 +154,28 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
           >
             {saving ? "Guardando…" : "Guardar"}
           </button>
+          {flow.status === "borrador" ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              data-testid="designer-activate"
+              disabled={saving || lifecycleBusy}
+              onClick={() => confirmFlow()}
+            >
+              {lifecycleBusy ? "Confirmando…" : "Confirmar"}
+            </button>
+          ) : null}
+          {flow.status === "listo" ? (
+            <button
+              type="button"
+              className="btn btn-primary"
+              data-testid="designer-version"
+              disabled={lifecycleBusy}
+              onClick={() => createVersion()}
+            >
+              {lifecycleBusy ? "Creando versión…" : "Nueva versión"}
+            </button>
+          ) : null}
         </div>
       </div>
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
