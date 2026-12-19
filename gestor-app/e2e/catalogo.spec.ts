@@ -31,6 +31,13 @@ test("UC-CATALOGO-FILTROS — Filtrar flujos por texto, estado y tipo", async ({
 
 test("UC-CATALOGO-NUEVO — Crear un borrador nuevo", async ({ page }) => {
   await openCatalog(page);
+  const typeSelect = page.getByTestId("catalog-new-type");
+  await expect(typeSelect).toBeVisible();
+  const optionCount = await typeSelect.locator("option").count();
+  expect(optionCount).toBeGreaterThan(0);
+  const firstValue = await typeSelect.locator("option").first().getAttribute("value");
+  expect(firstValue).toBeTruthy();
+  await typeSelect.selectOption(firstValue!);
   await page.getByTestId("catalog-new").click();
   await expect(page).toHaveURL(/\/diseno\/flow_/);
   await expect(page.getByTestId("designer-flow-name")).toHaveValue("Nuevo flujo");
