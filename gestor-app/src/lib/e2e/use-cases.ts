@@ -150,8 +150,8 @@ export const USE_CASES: UseCaseDefinition[] = [
     personaLabel: PERSONA_LABELS.analista,
     route: "/",
     perspective:
-      "Empiezo un flujo desde cero. Creo un borrador y caigo en el canvas para dibujarlo.",
-    steps: ["Pulsar Nuevo borrador", "Esperar la ruta /diseno/{id}"],
+      "Empiezo un flujo desde cero. Elijo el tipo, creo un borrador y caigo en el canvas para dibujarlo.",
+    steps: ["Elegir tipo al crear", "Pulsar Nuevo borrador", "Esperar la ruta /diseno/{id}"],
     expected: "Diseñador con el flujo en estado Borrador.",
     spec: "e2e/catalogo.spec.ts",
   },
@@ -282,8 +282,8 @@ export const USE_CASES: UseCaseDefinition[] = [
     route: "/maestros",
     perspective:
       "Reviso el diccionario del negocio: tipos de flujo, entidades y definiciones ABM.",
-    steps: ["Ir a Maestros", "Ver las tres secciones"],
-    expected: "Paneles de tipos, entidades y definiciones visibles.",
+    steps: ["Ir a Maestros", "Ver las cuatro secciones"],
+    expected: "Paneles de tipos, entidades, definiciones y registros visibles.",
     spec: "e2e/maestros.spec.ts",
   },
   {
@@ -297,6 +297,57 @@ export const USE_CASES: UseCaseDefinition[] = [
     steps: ["Escribir el nombre", "Pulsar Agregar"],
     expected: "El tipo queda listado en Tipos de flujo.",
     spec: "e2e/maestros.spec.ts",
+  },
+  {
+    id: "UC-MAESTROS-ELEGIR-TIPO",
+    title: "Elegir un tipo al crear un flujo",
+    persona: "analista",
+    personaLabel: PERSONA_LABELS.analista,
+    route: "/",
+    perspective:
+      "Creé un tipo en Maestros. Al armar un borrador nuevo quiero elegir ese tipo y verlo en el catálogo.",
+    steps: [
+      "Crear un tipo de flujo en Maestros",
+      "Ir al catálogo",
+      "Elegir el tipo en Tipo al crear",
+      "Pulsar Nuevo borrador",
+      "Volver al catálogo",
+    ],
+    expected: "El borrador aparece con el tipo elegido.",
+    spec: "e2e/maestros.spec.ts",
+  },
+  {
+    id: "UC-MAESTROS-PERSIST",
+    title: "Entidad y registro siguen al volver",
+    persona: "administrador",
+    personaLabel: PERSONA_LABELS.administrador,
+    route: "/maestros",
+    perspective:
+      "Cargo una entidad y un registro. Cierro la pantalla, vuelvo a entrar y tienen que seguir ahí.",
+    steps: [
+      "Crear entidad",
+      "Crear definición ligada a la entidad",
+      "Crear registro",
+      "Recargar Maestros",
+    ],
+    expected: "Entidad, definición y registro siguen listados.",
+    spec: "e2e/maestros.spec.ts",
+  },
+  {
+    id: "UC-ISO-MAESTROS-CRUD",
+    title: "Otro cliente no ve mis maestros cargados",
+    persona: "administrador",
+    personaLabel: PERSONA_LABELS.administrador,
+    route: "/api/flow-types",
+    perspective:
+      "Cargué tipos, entidades y registros de mi cliente. Otro cliente no debe verlos al listar.",
+    steps: [
+      "Crear tipo, entidad, definición y registro como tenant A",
+      "Entrar como tenant B",
+      "Listar flow-types, entities, definitions y records",
+    ],
+    expected: "Tenant B no ve ninguno de esos maestros.",
+    spec: "e2e/client-isolation.spec.ts",
   },
   {
     id: "UC-REPORTE-AUDIT",

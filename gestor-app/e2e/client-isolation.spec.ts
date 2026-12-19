@@ -64,6 +64,74 @@ test.describe("Client isolation (API)", () => {
     expect(namesB).not.toContain("Maestro exclusivo A");
   });
 
+  test("UC-ISO-MAESTROS-CRUD — otro cliente no ve tipos, entidades ni registros", async ({
+    request,
+  }) => {
+    const stamp = Date.now();
+    const typeName = `Tipo aislado A ${stamp}`;
+    const entityName = `Entidad aislada A ${stamp}`;
+    const definitionName = `Definición aislada A ${stamp}`;
+    const recordName = `Registro aislado A ${stamp}`;
+
+    await loginApi(request, "tenant_a", "1234");
+
+    const typeRes = await request.post("/api/flow-types", { data: { name: typeName } });
+    expect(typeRes.status(), await typeRes.text()).toBe(201);
+
+    const entityRes = await request.post("/api/entities", { data: { name: entityName } });
+    expect(entityRes.status(), await entityRes.text()).toBe(201);
+    const entity = ((await entityRes.json()) as { entity: { id: string } }).entity;
+
+    const defRes = await request.post("/api/master-definitions", {
+      data: { name: definitionName, entityIds: [entity.id] },
+    });
+    expect(defRes.status(), await defRes.text()).toBe(201);
+    const definition = ((await defRes.json()) as { definition: { id: string } }).definition;
+
+    const recordRes = await request.post("/api/master-records", {
+      data: { definitionId: definition.id, values: { nombre: recordName } },
+    });
+    expect(recordRes.status(), await recordRes.text()).toBe(201);
+
+    const typesA = ((await (await request.get("/api/flow-types")).json()) as {
+      flowTypes: Array<{ name?: string }>;
+    }).flowTypes.map((t) => t.name);
+    expect(typesA).toContain(typeName);
+
+    const entitiesA = ((await (await request.get("/api/entities")).json()) as {
+      entities: Array<{ payload?: { name?: string } }>;
+    }).entities.map((e) => e.payload?.name);
+    expect(entitiesA).toContain(entityName);
+
+    const recordsA = ((await (await request.get("/api/master-records")).json()) as {
+      records: Array<{ values?: { nombre?: string } }>;
+    }).records.map((r) => r.values?.nombre);
+    expect(recordsA).toContain(recordName);
+
+    await request.post("/api/auth/logout");
+    await loginApi(request, "tenant_b", "1234");
+
+    const typesB = ((await (await request.get("/api/flow-types")).json()) as {
+      flowTypes: Array<{ name?: string }>;
+    }).flowTypes.map((t) => t.name);
+    expect(typesB).not.toContain(typeName);
+
+    const entitiesB = ((await (await request.get("/api/entities")).json()) as {
+      entities: Array<{ payload?: { name?: string } }>;
+    }).entities.map((e) => e.payload?.name);
+    expect(entitiesB).not.toContain(entityName);
+
+    const defsB = ((await (await request.get("/api/master-definitions")).json()) as {
+      definitions: Array<{ name?: string }>;
+    }).definitions.map((d) => d.name);
+    expect(defsB).not.toContain(definitionName);
+
+    const recordsB = ((await (await request.get("/api/master-records")).json()) as {
+      records: Array<{ values?: { nombre?: string } }>;
+    }).records.map((r) => r.values?.nombre);
+    expect(recordsB).not.toContain(recordName);
+  });
+
   test("UC-ISO-UNAUTH — flows API requires session", async ({ request }) => {
     await request.post("/api/auth/logout");
     const res = await request.get("/api/flows");

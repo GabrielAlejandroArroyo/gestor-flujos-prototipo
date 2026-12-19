@@ -12,6 +12,7 @@ export default function FlowCatalogClient(): React.ReactElement {
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
   const [flowTypeId, setFlowTypeId] = useState("");
+  const [createFlowTypeId, setCreateFlowTypeId] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -32,8 +33,13 @@ export default function FlowCatalogClient(): React.ReactElement {
       const flowsJson = (await flowsRes.json()) as { flows?: MockFlowDefinition[]; error?: string };
       const typesJson = (await typesRes.json()) as { flowTypes?: FlowTypeRow[] };
       if (!flowsRes.ok) throw new Error(flowsJson.error ?? "Error cargando flujos");
+      const nextTypes = typesJson.flowTypes ?? [];
       setFlows(sortFlowsForCatalog(flowsJson.flows ?? []));
-      setFlowTypes(typesJson.flowTypes ?? []);
+      setFlowTypes(nextTypes);
+      setCreateFlowTypeId((prev) => {
+        if (prev && nextTypes.some((ft) => ft.id === prev)) return prev;
+        return nextTypes[0]?.id ?? "";
+      });
     } finally {
       clearTimeout(timer);
     }
@@ -81,12 +87,21 @@ export default function FlowCatalogClient(): React.ReactElement {
   }
 
   async function handleCreate(): Promise<void> {
+    const selectedType = flowTypes.find((ft) => ft.id === createFlowTypeId);
+    if (!selectedType) {
+      setError("Elegí un tipo de flujo antes de crear el borrador.");
+      return;
+    }
     setBusyId("new");
     try {
       const res = await fetch("/api/flows", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: "Nuevo flujo", type: "General" }),
+        body: JSON.stringify({
+          name: "Nuevo flujo",
+          type: selectedType.name,
+          flowTypeId: selectedType.id,
+        }),
       });
       const json = (await res.json()) as { flow?: MockFlowDefinition; error?: string };
       if (!res.ok) throw new Error(json.error ?? "No se pudo crear");
@@ -111,15 +126,36 @@ export default function FlowCatalogClient(): React.ReactElement {
     <section className="panel panel--catalog">
       <div className="catalog-header">
         <h2 className="panel-title">Catálogo de flujos</h2>
-        <button
-          type="button"
-          className="btn btn-primary"
-          data-testid="catalog-new"
-          disabled={busyId === "new"}
-          onClick={handleCreate}
-        >
-          Nuevo borrador
-        </button>
+        <div className="catalog-new-actions">
+          <div className="form-row catalog-new-type">
+            <label htmlFor="catalog-new-type">Tipo al crear</label>
+            <select
+              id="catalog-new-type"
+              data-testid="catalog-new-type"
+              value={createFlowTypeId}
+              onChange={(e) => setCreateFlowTypeId(e.target.value)}
+              disabled={flowTypes.length === 0 || busyId === "new"}
+            >
+              {flowTypes.length === 0 ? (
+                <option value="">Sin tipos — creá uno en Maestros</option>
+              ) : null}
+              {flowTypes.map((ft) => (
+                <option key={ft.id} value={ft.id}>
+                  {ft.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            data-testid="catalog-new"
+            disabled={busyId === "new" || !createFlowTypeId}
+            onClick={handleCreate}
+          >
+            Nuevo borrador
+          </button>
+        </div>
       </div>
 
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
