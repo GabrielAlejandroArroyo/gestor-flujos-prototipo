@@ -1,4 +1,4 @@
-import { isAuthError, requireSessionAppUser } from "@/lib/auth/client-scope";
+import { isAuthError, requireClientAccess, requireSessionAppUser } from "@/lib/auth/client-scope";
 import { deleteFlow, getFlowById, saveFlow } from "@/lib/db/repository";
 import type { MockFlowDefinition } from "@/lib/db/flow-mapper";
 import { isFlowEditable } from "@/lib/flow-lifecycle";
@@ -6,9 +6,9 @@ import { NextResponse } from "next/server";
 
 type RouteCtx = { params: Promise<{ id: string }> };
 
-export async function GET(_request: Request, ctx: RouteCtx): Promise<NextResponse> {
+export async function GET(request: Request, ctx: RouteCtx): Promise<NextResponse> {
   try {
-    const auth = await requireSessionAppUser();
+    const auth = await requireClientAccess(request);
     if (isAuthError(auth)) return auth;
     const { id } = await ctx.params;
     const flow = await getFlowById(id);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { DEMO_API_KEY_A } from "@/lib/auth/demo-api-keys";
 
 interface HealthPayload {
   status: string;
@@ -15,15 +16,17 @@ const API_GROUPS = [
   {
     title: "Motor",
     endpoints: [
-      { method: "POST", path: "/api/engine/start", note: "Iniciar instancia de flujo" },
+      { method: "POST", path: "/api/engine/start", note: "Iniciar instancia (sesión o API key)" },
       { method: "POST", path: "/api/engine/resolve", note: "Resolver actividad manual/automática/IA" },
-      { method: "GET", path: "/api/instances?status=en_curso", note: "Listar instancias" },
+      { method: "GET", path: "/api/instances?status=en_curso", note: "Listar instancias (sesión o API key)" },
+      { method: "GET", path: "/api/instances/{id}", note: "Consultar estado de una instancia (sesión o API key)" },
     ],
   },
   {
     title: "Flujos",
     endpoints: [
-      { method: "GET", path: "/api/flows?q=&status=&flowTypeId=", note: "Catálogo con filtros" },
+      { method: "GET", path: "/api/flows?q=&status=&flowTypeId=", note: "Catálogo con filtros (sesión o API key)" },
+      { method: "GET", path: "/api/flows/{id}", note: "Consultar un flujo y su estado (sesión o API key)" },
       { method: "POST", path: "/api/flows", note: "Crear borrador" },
       { method: "PATCH", path: "/api/flows/{id}", note: "Actualizar definición (borrador)" },
       { method: "POST", path: "/api/flows/{id}/activate", note: "Publicar borrador → listo" },
@@ -77,6 +80,8 @@ export default function IntegracionClient(): React.ReactElement {
       );
   }, []);
 
+  const origin = baseUrl || "http://localhost:3000";
+
   return (
     <div className="integracion-layout">
       <section className="panel">
@@ -121,7 +126,7 @@ export default function IntegracionClient(): React.ReactElement {
                 </thead>
                 <tbody>
                   {group.endpoints.map((ep) => (
-                    <tr key={ep.path}>
+                    <tr key={`${ep.method}:${ep.path}`}>
                       <td>
                         <code>{ep.method}</code>
                       </td>
@@ -139,12 +144,30 @@ export default function IntegracionClient(): React.ReactElement {
       </section>
 
       <section className="panel">
+        <h2 className="panel-title">Clave de API por cliente</h2>
+        <p data-testid="api-key-docs">
+          Otra herramienta consulta o inicia un flujo sin entrar a la pantalla. Envía la clave del
+          cliente en <code>Authorization: Bearer …</code> o en <code>X-Api-Key</code>. Una clave de
+          otro cliente no ve esos datos.
+        </p>
+        <p>
+          Clave demo del cliente A (prototipo): <code data-testid="demo-api-key-a">{DEMO_API_KEY_A}</code>
+        </p>
+      </section>
+
+      <section className="panel">
         <h2 className="panel-title">Ejemplo rápido (curl)</h2>
-        <pre className="integracion-pre">{`curl -s "${baseUrl || "http://localhost:3000"}/api/health" | jq .
+        <pre className="integracion-pre">{`curl -s "${origin}/api/health" | jq .
 
-curl -s "${baseUrl || "http://localhost:3000"}/api/flows?readyOnly=1"
+curl -s "${origin}/api/flows?readyOnly=1" \\
+  -H "Authorization: Bearer ${DEMO_API_KEY_A}"
 
-curl -s -X POST "${baseUrl || "http://localhost:3000"}/api/auth/login" \\
+curl -s -X POST "${origin}/api/engine/start" \\
+  -H "Authorization: Bearer ${DEMO_API_KEY_A}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"flowId":"flow_exclusive_a","inputValues":{}}'
+
+curl -s -X POST "${origin}/api/auth/login" \\
   -H "Content-Type: application/json" \\
   -d '{"username":"luna","password":"1234"}'`}</pre>
       </section>
@@ -159,7 +182,8 @@ curl -s -X POST "${baseUrl || "http://localhost:3000"}/api/auth/login" \\
             <strong>Vercel:</strong> root <code>gestor-app</code>, variables en <code>.env.example</code>
           </li>
           <li>
-            <strong>Esquema DB:</strong> <code>npx supabase db push</code> en <code>gestor-app/</code>
+            <strong>Esquema DB:</strong> <code>npx supabase db push</code> en <code>gestor-app/</code> (incluye{" "}
+            <code>client_api_keys</code>)
           </li>
         </ul>
       </section>

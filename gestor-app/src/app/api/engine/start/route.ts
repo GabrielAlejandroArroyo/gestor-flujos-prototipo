@@ -1,4 +1,4 @@
-import { isAuthError, requireSessionAppUser } from "@/lib/auth/client-scope";
+import { isAuthError, requireClientAccess } from "@/lib/auth/client-scope";
 import { getFlowById, saveInstance } from "@/lib/db/repository";
 import { startInstance } from "@/lib/engine/core";
 import { NextRequest, NextResponse } from "next/server";
@@ -10,7 +10,7 @@ interface StartBody {
 
 export async function POST(request: NextRequest): Promise<NextResponse> {
   try {
-    const auth = await requireSessionAppUser();
+    const auth = await requireClientAccess(request);
     if (isAuthError(auth)) return auth;
     const body = (await request.json()) as StartBody;
     const flowId = body.flowId;

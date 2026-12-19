@@ -461,6 +461,52 @@ export const USE_CASES: UseCaseDefinition[] = [
     spec: "e2e/reporte.spec.ts",
   },
   {
+    id: "UC-EXT-QUERY",
+    title: "Consultar un flujo con clave de API",
+    persona: "integrador",
+    personaLabel: PERSONA_LABELS.integrador,
+    route: "/api/flows/flow_exclusive_a",
+    perspective:
+      "Mi herramienta tiene permiso del cliente. Consulto el flujo y recibo el estado sin abrir la pantalla.",
+    steps: [
+      "Enviar GET /api/flows/{id} con Authorization Bearer de la clave del cliente",
+      "Leer id, nombre y status en la respuesta",
+    ],
+    expected: "200 con el flujo del cliente y su estado.",
+    spec: "e2e/api-externa.spec.ts",
+  },
+  {
+    id: "UC-EXT-START",
+    title: "Iniciar una instancia desde afuera",
+    persona: "integrador",
+    personaLabel: PERSONA_LABELS.integrador,
+    route: "/api/engine/start",
+    perspective:
+      "Disparo el flujo con la clave. El operador del cliente debe ver la instancia en su gestión.",
+    steps: [
+      "POST /api/engine/start con la clave del cliente",
+      "Entrar como usuario del mismo cliente",
+      "Listar /api/instances",
+    ],
+    expected: "La instancia creada aparece en la gestión del cliente.",
+    spec: "e2e/api-externa.spec.ts",
+  },
+  {
+    id: "UC-EXT-DENY",
+    title: "Rechazar herramienta sin permiso",
+    persona: "integrador",
+    personaLabel: PERSONA_LABELS.integrador,
+    route: "/api/flows/flow_exclusive_a",
+    perspective:
+      "Si no tengo clave, o tengo la de otro cliente, no debo ver datos de ese cliente.",
+    steps: [
+      "GET sin clave → 401",
+      "GET con clave de otro cliente → 404 o listado sin ese flujo",
+    ],
+    expected: "Sin permiso no hay datos del cliente ajeno.",
+    spec: "e2e/api-externa.spec.ts",
+  },
+  {
     id: "UC-INTEGRA-HEALTH",
     title: "Ver el estado del servicio",
     persona: "integrador",
@@ -479,9 +525,13 @@ export const USE_CASES: UseCaseDefinition[] = [
     personaLabel: PERSONA_LABELS.integrador,
     route: "/integracion",
     perspective:
-      "Necesito las rutas para el motor, flujos y login. Las copio de la tabla y del ejemplo curl.",
-    steps: ["Bajar hasta API REST", "Ver grupos Motor, Flujos, Maestros y Sesión"],
-    expected: "Tablas de endpoints y bloque curl visibles.",
+      "Necesito las rutas para el motor, flujos, clave de API y login. Las copio de la tabla y del ejemplo curl.",
+    steps: [
+      "Bajar hasta API REST",
+      "Ver grupos Motor, Flujos, Maestros y Sesión",
+      "Ver panel de clave de API",
+    ],
+    expected: "Tablas de endpoints, panel de API key y bloque curl visibles.",
     spec: "e2e/integracion.spec.ts",
   },
   {

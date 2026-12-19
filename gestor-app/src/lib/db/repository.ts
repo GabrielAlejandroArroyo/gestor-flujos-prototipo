@@ -5,6 +5,7 @@ import { validateFlow } from "@/lib/flow-validation";
 import { createSupabaseServerClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import type {
   AppUserRow,
+  ClientApiKeyRow,
   EntityRow,
   FlowRow,
   FlowTypeRow,
@@ -39,9 +40,52 @@ export interface FlowListFilter {
 }
 
 async function resolveScopedClientId(): Promise<string | null> {
+  const { getRequestScopedClientId } = await import("@/lib/auth/request-scope");
+  const fromRequest = getRequestScopedClientId();
+  if (fromRequest) return fromRequest;
+
+  // Resolve Bearer / X-Api-Key from the current request headers (App Router).
+  // Keeps tenant filters correct even if enterClientScope did not stick.
+  try {
+    const { headers } = await import("next/headers");
+    const { extractApiKeyFromHeaders } = await import("@/lib/auth/api-key-header");
+    const token = extractApiKeyFromHeaders(await headers());
+    if (token) {
+      const key = await findActiveApiKeyByToken(token);
+      if (key?.client_id) return key.client_id;
+    }
+  } catch {
+    // Outside a request context (e.g. scripts) — fall through to session.
+  }
+
   const { getSessionAppUser } = await import("@/lib/auth/session");
   const user = await getSessionAppUser();
   return user?.client_id ?? null;
+}
+
+export async function findActiveApiKeyByToken(token: string): Promise<ClientApiKeyRow | null> {
+  const trimmed = token.trim();
+  if (!trimmed) return null;
+
+  if (!isSupabaseConfigured()) {
+    const key = (getMemoryState().apiKeys ?? []).find((k) => k.token === trimmed && k.active);
+    return key ?? null;
+  }
+
+  const client = createSupabaseServerClient();
+  if (!client) {
+    const key = (getMemoryState().apiKeys ?? []).find((k) => k.token === trimmed && k.active);
+    return key ?? null;
+  }
+
+  const { data, error } = await client
+    .from("client_api_keys")
+    .select("*")
+    .eq("token", trimmed)
+    .eq("active", true)
+    .maybeSingle();
+  if (error) throw new Error(error.message);
+  return (data as ClientApiKeyRow | null) ?? null;
 }
 
 export class CrossTenantWriteError extends Error {
