@@ -4,6 +4,7 @@ import {
   advanceAutomatic,
   getCurrentNode,
   resolveAIHITL,
+  resolveGateway,
   resolveManual,
 } from "@/lib/engine/core";
 import { NODE_KINDS } from "@/lib/engine/flow-types";
@@ -11,7 +12,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 interface ResolveBody {
   instanceId?: string;
-  kind?: "manual" | "automatica" | "agente_ia";
+  kind?: "manual" | "automatica" | "agente_ia" | "gateway";
   decision?: "aceptar" | "rechazar";
   comment?: string;
   formValues?: Record<string, unknown>;
@@ -47,6 +48,12 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       updated = await advanceAutomatic(existing);
     } else if (body.kind === "agente_ia" || current.kind === NODE_KINDS.AGENTE_IA) {
       updated = await resolveAIHITL(existing, body.resolutionData ?? { status: "approved" });
+    } else if (body.kind === "gateway" || current.kind === NODE_KINDS.GATEWAY) {
+      const decision = body.decision;
+      if (decision !== "aceptar" && decision !== "rechazar") {
+        return NextResponse.json({ error: "decision debe ser aceptar o rechazar" }, { status: 400 });
+      }
+      updated = await resolveGateway(existing, decision);
     } else if (body.kind === "manual" || current.kind === NODE_KINDS.MANUAL) {
       const decision = body.decision;
       if (decision !== "aceptar" && decision !== "rechazar") {

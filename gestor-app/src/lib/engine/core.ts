@@ -322,6 +322,21 @@ export async function resolveManual(
   return proceedFromNode(instance, nextId, decision);
 }
 
+export async function resolveGateway(
+  instance: FlowInstance,
+  decision: "aceptar" | "rechazar",
+): Promise<FlowInstance> {
+  const nodeId = instance.currentNodeId;
+  if (!nodeId) throw new Error("No hay gateway pendiente");
+
+  const node = findNode(instance.flowSnapshot, nodeId);
+  if (!node || node.kind !== NODE_KINDS.GATEWAY) {
+    throw new Error("No hay Exclusive Gateway pendiente");
+  }
+
+  return proceedFromNode(instance, nodeId, decision);
+}
+
 export async function resolveAIHITL(
   instance: FlowInstance,
   resolutionData: Record<string, unknown>,
