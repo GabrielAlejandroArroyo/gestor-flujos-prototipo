@@ -57,6 +57,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       ref_id: id,
       label: def?.name ?? "Maestro",
       detail: "v1",
+      client_id: auth.client_id,
       created_at: now,
     });
     return NextResponse.json({ record: row }, { status: 201 });

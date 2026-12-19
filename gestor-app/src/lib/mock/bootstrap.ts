@@ -119,6 +119,7 @@ export function parseBootstrapToAppState(bootstrap: BootstrapFile): MockAppState
     ref_id: (a.refId as string | undefined) ?? null,
     label: (a.label as string | undefined) ?? null,
     detail: (a.detail as string | undefined) ?? null,
+    client_id: (a.clientId as string | undefined) ?? CLIENT_DEFAULT_ID,
     created_at: ts,
   }));
 
@@ -204,6 +205,7 @@ export function appStateToMockExport(state: MockAppState, options?: MockExportOp
       refId: a.ref_id ?? undefined,
       label: a.label ?? undefined,
       detail: a.detail ?? undefined,
+      clientId: a.client_id,
     })),
   };
 

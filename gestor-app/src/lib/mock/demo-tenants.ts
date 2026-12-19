@@ -73,6 +73,7 @@ export function assignDemoTenants(state: MockAppState): MockAppState {
   for (const ent of state.entities) ent.client_id = CLIENT_DEMO_A_ID;
   for (const def of state.masterDefinitions) def.client_id = CLIENT_DEMO_A_ID;
   for (const rec of state.masterRecords) rec.client_id = CLIENT_DEMO_A_ID;
+  for (const audit of state.masterAudit) audit.client_id = CLIENT_DEMO_A_ID;
 
   const cloneSuffix = "_tenant_b";
   const cloneFlow = (flow: MockFlowDefinition): MockFlowDefinition => {
@@ -121,6 +122,12 @@ export function assignDemoTenants(state: MockAppState): MockAppState {
     definition_id: idMap.get(row.definition_id) ?? row.definition_id,
     updated_at: ts,
   }));
+  cloneSimple(state.masterAudit, (row, newId) => ({
+    ...row,
+    id: newId,
+    ref_id: row.ref_id ? (idMap.get(row.ref_id) ?? row.ref_id) : null,
+    created_at: ts,
+  }));
 
   return state;
 }
@@ -145,6 +152,9 @@ export function ensureDefaultClientOnState(state: MockAppState): MockAppState {
   }
   for (const rec of state.masterRecords) {
     if (!rec.client_id) rec.client_id = CLIENT_DEFAULT_ID;
+  }
+  for (const audit of state.masterAudit) {
+    if (!audit.client_id) audit.client_id = CLIENT_DEFAULT_ID;
   }
   for (const c of state.clients) {
     c.updated_at = ts;
