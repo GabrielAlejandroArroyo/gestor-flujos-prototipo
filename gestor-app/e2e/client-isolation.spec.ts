@@ -132,6 +132,90 @@ test.describe("Client isolation (API)", () => {
     expect(recordsB).not.toContain(recordName);
   });
 
+  test("UC-ISO-ACTIVIDADES — otro cliente no ve ni reutiliza mis actividades", async ({
+    request,
+  }) => {
+    const stamp = Date.now();
+    const activityName = `Tarea aislada A ${stamp}`;
+
+    await loginApi(request, "tenant_a", "1234");
+
+    const listA0 = await request.get("/api/activities");
+    expect(listA0.ok(), await listA0.text()).toBeTruthy();
+    const actA0 = (await listA0.json()) as {
+      activities?: Array<{ name?: string; sourceFlowName?: string; sourceFlowId?: string; sourceNodeId?: string }>;
+    };
+    const flowNamesA0 = (actA0.activities ?? []).map((a) => a.sourceFlowName);
+    expect(flowNamesA0).toContain("Flujo exclusivo A");
+    expect(flowNamesA0).not.toContain("Flujo exclusivo B");
+
+    const draftRes = await request.post("/api/flows", {
+      data: {
+        name: `Borrador actividades A ${stamp}`,
+        type: "General",
+        nodes: [
+          { id: "iso_start", kind: "inicio", name: "Inicio", x: 0, y: 0, usedParamIds: [] },
+          {
+            id: "iso_task",
+            kind: "manual",
+            name: activityName,
+            x: 200,
+            y: 0,
+            usedParamIds: [],
+          },
+          { id: "iso_end", kind: "fin", name: "Fin", x: 400, y: 0, usedParamIds: [] },
+        ],
+        transitions: [
+          { id: "iso_tr1", fromId: "iso_start", toId: "iso_task", condition: "siempre" },
+          { id: "iso_tr2", fromId: "iso_task", toId: "iso_end", condition: "siempre" },
+        ],
+      },
+    });
+    expect(draftRes.status(), await draftRes.text()).toBe(201);
+    const draftA = ((await draftRes.json()) as { flow: { id: string } }).flow;
+
+    const listA = await request.get("/api/activities");
+    expect(listA.ok()).toBeTruthy();
+    const actA = ((await listA.json()) as {
+      activities: Array<{
+        name?: string;
+        sourceFlowId?: string;
+        sourceNodeId?: string;
+        sourceFlowName?: string;
+      }>;
+    }).activities;
+    const isolated = actA.find((a) => a.name === activityName);
+    expect(isolated).toBeTruthy();
+    expect(isolated?.sourceFlowId).toBe(draftA.id);
+
+    await request.post("/api/auth/logout");
+    await loginApi(request, "tenant_b", "1234");
+
+    const listB = await request.get("/api/activities");
+    expect(listB.ok()).toBeTruthy();
+    const actB = ((await listB.json()) as {
+      activities: Array<{ name?: string; sourceFlowName?: string }>;
+    }).activities;
+    expect(actB.map((a) => a.name)).not.toContain(activityName);
+    expect(actB.map((a) => a.sourceFlowName)).not.toContain("Flujo exclusivo A");
+    expect(actB.map((a) => a.sourceFlowName)).toContain("Flujo exclusivo B");
+
+    const draftBRes = await request.post("/api/flows", {
+      data: { name: `Borrador B ${stamp}`, type: "General" },
+    });
+    expect(draftBRes.status(), await draftBRes.text()).toBe(201);
+    const draftB = ((await draftBRes.json()) as { flow: { id: string } }).flow;
+
+    const reuseB = await request.post("/api/activities/reuse", {
+      data: {
+        sourceFlowId: draftA.id,
+        sourceNodeId: isolated!.sourceNodeId,
+        targetFlowId: draftB.id,
+      },
+    });
+    expect(reuseB.status()).toBe(404);
+  });
+
   test("UC-ISO-UNAUTH — flows API requires session", async ({ request }) => {
     await request.post("/api/auth/logout");
     const res = await request.get("/api/flows");
