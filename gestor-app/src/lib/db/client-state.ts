@@ -14,6 +14,9 @@ export function sliceAppStateForClient(state: MockAppState, clientId: string): M
     state.masterRecords.filter((r) => r.client_id === clientId).map((r) => r.id),
   );
   const entityIds = new Set(state.entities.filter((e) => e.client_id === clientId).map((e) => e.id));
+  const flowTypeIds = new Set(
+    state.flowTypes.filter((ft) => ft.client_id === clientId).map((ft) => ft.id),
+  );
 
   const flowClientById: Record<string, string> = {};
   for (const id of flowIds) {
@@ -29,14 +32,17 @@ export function sliceAppStateForClient(state: MockAppState, clientId: string): M
     entities: state.entities.filter((e) => e.client_id === clientId),
     masterDefinitions: state.masterDefinitions.filter((d) => d.client_id === clientId),
     masterRecords: state.masterRecords.filter((r) => r.client_id === clientId),
-    masterAudit: state.masterAudit.filter(
-      (a) =>
+    masterAudit: state.masterAudit.filter((a) => {
+      if (a.client_id) return a.client_id === clientId;
+      return (
         (a.user_id != null && clientUserIds.has(a.user_id)) ||
         (a.ref_id != null &&
           (masterDefIds.has(a.ref_id) ||
             masterRecIds.has(a.ref_id) ||
-            entityIds.has(a.ref_id))),
-    ),
+            entityIds.has(a.ref_id) ||
+            flowTypeIds.has(a.ref_id)))
+      );
+    }),
     appUsers: state.appUsers.filter((u) => u.client_id === clientId),
   };
 }
@@ -68,6 +74,7 @@ export function mergeClientAppState(
   const mergeClients = [...current.clients.filter((c) => c.id !== clientId), ...inc.clients];
 
   const belongsToClientAudit = (a: (typeof current.masterAudit)[0]) => {
+    if (a.client_id) return a.client_id === clientId;
     if (a.user_id) {
       const user = current.appUsers.find((u) => u.id === a.user_id);
       if (user?.client_id === clientId) return true;
@@ -80,6 +87,9 @@ export function mergeClientAppState(
         return true;
       }
       if (current.entities.some((e) => e.id === a.ref_id && e.client_id === clientId)) {
+        return true;
+      }
+      if (current.flowTypes.some((ft) => ft.id === a.ref_id && ft.client_id === clientId)) {
         return true;
       }
     }

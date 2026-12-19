@@ -59,52 +59,65 @@ function assertSameClient(
   if (existingClientId !== sessionClientId) throw new CrossTenantWriteError();
 }
 
+function auditBelongsToClientMemory(row: MasterAuditRow, clientId: string): boolean {
+  if (row.client_id) return row.client_id === clientId;
+  const state = getMemoryState();
+  if (row.user_id && state.appUsers.some((u) => u.id === row.user_id && u.client_id === clientId)) {
+    return true;
+  }
+  if (!row.ref_id) return false;
+  return (
+    state.masterDefinitions.some((d) => d.id === row.ref_id && d.client_id === clientId) ||
+    state.masterRecords.some((r) => r.id === row.ref_id && r.client_id === clientId) ||
+    state.entities.some((e) => e.id === row.ref_id && e.client_id === clientId) ||
+    state.flowTypes.some((ft) => ft.id === row.ref_id && ft.client_id === clientId)
+  );
+}
+
 async function filterMasterAuditByClient(
   rows: MasterAuditRow[],
   clientId: string,
 ): Promise<MasterAuditRow[]> {
-  const state = getMemoryState();
-  const clientUserIds = new Set(
-    state.appUsers.filter((u) => u.client_id === clientId).map((u) => u.id),
-  );
+  const withClientId = rows.filter((a) => Boolean(a.client_id));
+  if (withClientId.length === rows.length) {
+    return rows.filter((a) => a.client_id === clientId);
+  }
+
   if (!isSupabaseConfigured()) {
-    return rows.filter(
-      (a) =>
-        (a.user_id != null && clientUserIds.has(a.user_id)) ||
-        (a.ref_id != null &&
-          (state.masterDefinitions.some((d) => d.id === a.ref_id && d.client_id === clientId) ||
-            state.masterRecords.some((r) => r.id === a.ref_id && r.client_id === clientId) ||
-            state.entities.some((e) => e.id === a.ref_id && e.client_id === clientId))),
-    );
+    return rows.filter((a) => auditBelongsToClientMemory(a, clientId));
   }
+
   const client = createSupabaseServerClient();
-  if (!client) {
-    return rows.filter(
-      (a) =>
-        (a.user_id != null && clientUserIds.has(a.user_id)) ||
-        (a.ref_id != null &&
-          (state.masterDefinitions.some((d) => d.id === a.ref_id && d.client_id === clientId) ||
-            state.masterRecords.some((r) => r.id === a.ref_id && r.client_id === clientId) ||
-            state.entities.some((e) => e.id === a.ref_id && e.client_id === clientId))),
-    );
-  }
-  const [usersRes, defsRes, recsRes, entsRes] = await Promise.all([
+  if (!client) return rows.filter((a) => auditBelongsToClientMemory(a, clientId));
+
+  const scoped = rows.filter((a) => a.client_id === clientId);
+  const legacy = rows.filter((a) => !a.client_id);
+  if (legacy.length === 0) return scoped;
+
+  const [usersRes, defsRes, recsRes, entsRes, typesRes] = await Promise.all([
     client.from("app_users").select("id").eq("client_id", clientId),
     client.from("master_definitions").select("id").eq("client_id", clientId),
     client.from("master_records").select("id").eq("client_id", clientId),
     client.from("entities").select("id").eq("client_id", clientId),
+    client.from("flow_types").select("id").eq("client_id", clientId),
   ]);
   if (usersRes.error) throw new Error(usersRes.error.message);
   const userIds = new Set(((usersRes.data ?? []) as { id: string }[]).map((r) => r.id));
   const refIds = new Set(
-    [...(defsRes.data ?? []), ...(recsRes.data ?? []), ...(entsRes.data ?? [])].map(
-      (r) => (r as { id: string }).id,
-    ),
+    [
+      ...(defsRes.data ?? []),
+      ...(recsRes.data ?? []),
+      ...(entsRes.data ?? []),
+      ...(typesRes.data ?? []),
+    ].map((r) => (r as { id: string }).id),
   );
-  return rows.filter(
+  const legacyScoped = legacy.filter(
     (a) =>
       (a.user_id != null && userIds.has(a.user_id)) ||
       (a.ref_id != null && refIds.has(a.ref_id)),
+  );
+  return [...scoped, ...legacyScoped].sort(
+    (a, b) => new Date(b.at).getTime() - new Date(a.at).getTime(),
   );
 }
 
@@ -584,35 +597,42 @@ export async function deleteMasterRecord(id: string): Promise<void> {
 
 export async function listMasterAudit(limit = 200): Promise<MasterAuditRow[]> {
   const clientId = await resolveScopedClientId();
-  let rows: MasterAuditRow[];
-  if (!isSupabaseConfigured()) {
-    rows = getMemoryState().masterAudit.slice(0, limit);
-  } else {
-    const client = createSupabaseServerClient();
-    if (!client) rows = getMemoryState().masterAudit.slice(0, limit);
-    else {
-      const { data, error } = await client
-        .from("master_audit")
-        .select("*")
-        .order("at", { ascending: false })
-        .limit(limit);
-      if (error) throw new Error(error.message);
-      rows = (data ?? []) as MasterAuditRow[];
-    }
-  }
-  if (!clientId) return rows;
-  return filterMasterAuditByClient(rows, clientId);
-}
+  const sortByAtDesc = (rows: MasterAuditRow[]) =>
+    [...rows].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 
-export async function appendMasterAudit(entry: MasterAuditRow): Promise<void> {
   if (isSupabaseConfigured()) {
     const client = createSupabaseServerClient();
     if (client) {
-      const { error } = await client.from("master_audit").insert(entry);
+      let query = client.from("master_audit").select("*").order("at", { ascending: false });
+      if (clientId) query = query.eq("client_id", clientId);
+      const { data, error } = await query.limit(limit);
+      if (error) throw new Error(error.message);
+      const rows = (data ?? []) as MasterAuditRow[];
+      if (!clientId) return rows;
+      // Re-filter legacy rows without client_id if the DB still has any.
+      return (await filterMasterAuditByClient(rows, clientId)).slice(0, limit);
+    }
+  }
+
+  const rows = sortByAtDesc(getMemoryState().masterAudit);
+  if (!clientId) return rows.slice(0, limit);
+  return (await filterMasterAuditByClient(rows, clientId)).slice(0, limit);
+}
+
+export async function appendMasterAudit(entry: MasterAuditRow): Promise<void> {
+  const sessionClientId = await resolveScopedClientId();
+  const payload: MasterAuditRow = {
+    ...entry,
+    client_id: entry.client_id || sessionClientId || CLIENT_DEFAULT_ID,
+  };
+  if (isSupabaseConfigured()) {
+    const client = createSupabaseServerClient();
+    if (client) {
+      const { error } = await client.from("master_audit").insert(payload);
       if (error) throw new Error(error.message);
     }
   }
-  getMemoryState().masterAudit.unshift(entry);
+  getMemoryState().masterAudit.unshift(payload);
 }
 
 export async function listAppUsers(): Promise<AppUserRow[]> {

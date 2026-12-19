@@ -98,6 +98,7 @@ export interface MasterAuditRow {
   ref_id: string | null;
   label: string | null;
   detail: string | null;
+  client_id: string;
   created_at: string;
 }
 
@@ -125,7 +126,7 @@ export interface Database {
       entities: { Row: EntityRow; Insert: Partial<EntityRow> & Pick<EntityRow, "id" | "payload" | "client_id">; Update: Partial<EntityRow> };
       master_definitions: { Row: MasterDefinitionRow; Insert: Partial<MasterDefinitionRow> & Pick<MasterDefinitionRow, "id" | "name" | "client_id">; Update: Partial<MasterDefinitionRow> };
       master_records: { Row: MasterRecordRow; Insert: Partial<MasterRecordRow> & Pick<MasterRecordRow, "id" | "definition_id" | "values" | "client_id">; Update: Partial<MasterRecordRow> };
-      master_audit: { Row: MasterAuditRow; Insert: Partial<MasterAuditRow> & Pick<MasterAuditRow, "id" | "at" | "area" | "action">; Update: Partial<MasterAuditRow> };
+      master_audit: { Row: MasterAuditRow; Insert: Partial<MasterAuditRow> & Pick<MasterAuditRow, "id" | "at" | "area" | "action" | "client_id">; Update: Partial<MasterAuditRow> };
       app_users: { Row: AppUserRow; Insert: Partial<AppUserRow> & Pick<AppUserRow, "id" | "username" | "display_name" | "client_id">; Update: Partial<AppUserRow> };
     };
   };

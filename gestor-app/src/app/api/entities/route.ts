@@ -41,6 +41,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       ref_id: id,
       label: String(payload.name),
       detail: `${((payload as { attributes?: unknown[] }).attributes)?.length ?? 0} atributo(s)`,
+      client_id: auth.client_id,
       created_at: now,
     });
     return NextResponse.json({ entity: row }, { status: 201 });

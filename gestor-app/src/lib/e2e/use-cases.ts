@@ -357,8 +357,51 @@ export const USE_CASES: UseCaseDefinition[] = [
     route: "/reporte",
     perspective:
       "Alguien tocó un maestro. Voy al reporte para ver quién, cuándo y qué cambió.",
-    steps: ["Ir a Reporte", "Leer la tabla de auditoría"],
+    steps: ["Entrar", "Ir a Reporte", "Leer la tabla de cambios en maestros"],
     expected: "Tabla con Fecha, Usuario, Área, Acción y Detalle.",
+    spec: "e2e/reporte.spec.ts",
+  },
+  {
+    id: "UC-REPORTE-INSTANCIA",
+    title: "Ver una instancia terminada en el reporte",
+    persona: "operador",
+    personaLabel: PERSONA_LABELS.operador,
+    route: "/reporte",
+    perspective:
+      "Terminé una instancia en Gestión. Quiero confirmar que el reporte la lista.",
+    steps: [
+      "Iniciar y completar un flujo en Gestión",
+      "Ir a Reporte",
+      "Buscar la instancia terminada",
+    ],
+    expected: "La instancia aparece en «Instancias terminadas» con estado Completada.",
+    spec: "e2e/reporte.spec.ts",
+  },
+  {
+    id: "UC-REPORTE-MAESTRO",
+    title: "Ver un cambio de maestro en el reporte",
+    persona: "administrador",
+    personaLabel: PERSONA_LABELS.administrador,
+    route: "/reporte",
+    perspective:
+      "Creé un tipo de flujo. Quiero ver ese alta reflejada en el reporte de cambios.",
+    steps: ["Crear un tipo en Maestros", "Ir a Reporte", "Leer la fila de auditoría"],
+    expected: "El cambio aparece con área Tipo de flujo y acción Alta.",
+    spec: "e2e/reporte.spec.ts",
+  },
+  {
+    id: "UC-REPORTE-ISO",
+    title: "El reporte de otro cliente no mezcla mis datos",
+    persona: "administrador",
+    personaLabel: PERSONA_LABELS.administrador,
+    route: "/api/master-audit",
+    perspective:
+      "Operé instancias y maestros en mi cliente. Otro cliente no debe verlos en su reporte.",
+    steps: [
+      "Como tenant A: crear tipo, completar instancia",
+      "Como tenant B: listar auditoría e instancias",
+    ],
+    expected: "Tenant B no ve el tipo ni la instancia de A.",
     spec: "e2e/reporte.spec.ts",
   },
   {
