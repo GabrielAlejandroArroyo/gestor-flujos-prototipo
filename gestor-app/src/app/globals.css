@@ -2429,6 +2429,36 @@ th {
   margin-top: var(--space-3);
 }
 
+.gestion-trace-block {
+  margin-top: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--border);
+}
+
+.panel-subtitle {
+  font-size: var(--text-md);
+  font-weight: 600;
+  margin: 0 0 var(--space-2);
+}
+
+.gestion-preview-legend {
+  color: var(--muted);
+  font-size: var(--text-xs);
+  margin: 0 0 var(--space-3);
+}
+
+.instance-preview-trace-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin-bottom: 0.25rem;
+}
+
+.instance-preview-trace-msg {
+  margin: 0.15rem 0;
+}
+
 .report-split {
   display: grid;
   gap: var(--space-4);

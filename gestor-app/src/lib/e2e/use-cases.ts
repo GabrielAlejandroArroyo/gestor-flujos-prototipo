@@ -199,8 +199,14 @@ export const USE_CASES: UseCaseDefinition[] = [
     route: "/gestion",
     perspective:
       "Llega un gasto para aprobar. Elijo el flujo, cargo título y monto, e inicio la instancia.",
-    steps: ["Ir a Gestión", "Completar parámetros de entrada", "Pulsar Iniciar instancia"],
-    expected: "Aparece una tarjeta en En curso con el nombre del flujo.",
+    steps: [
+      "Iniciar sesión",
+      "Ir a Gestión",
+      "Elegir Aprobación de gasto",
+      "Completar parámetros",
+      "Pulsar Iniciar instancia",
+    ],
+    expected: "Aparece la primera actividad (Revisión del supervisor) en En curso.",
     spec: "e2e/gestion.spec.ts",
   },
   {
@@ -211,8 +217,32 @@ export const USE_CASES: UseCaseDefinition[] = [
     route: "/gestion",
     perspective:
       "Soy el supervisor. Abro la instancia pendiente y acepto la actividad para que el flujo siga.",
-    steps: ["Seleccionar instancia en curso", "Pulsar Aceptar", "Continuar si hay Service Task"],
-    expected: "La instancia avanza o sale de En curso.",
+    steps: ["Seleccionar instancia en curso", "Pulsar Aceptar"],
+    expected: "La instancia queda Completada y se ve la traza con la decisión.",
+    spec: "e2e/gestion.spec.ts",
+  },
+  {
+    id: "UC-GESTION-RECHAZAR",
+    title: "Avanzar según decisión de rechazo",
+    persona: "operador",
+    personaLabel: PERSONA_LABELS.operador,
+    route: "/gestion",
+    perspective:
+      "El gasto no corresponde. Rechazo la actividad y el flujo toma el camino de rechazo.",
+    steps: ["Iniciar instancia", "Pulsar Rechazar"],
+    expected: "La instancia queda en Cerradas por rechazo con traza de la decisión.",
+    spec: "e2e/gestion.spec.ts",
+  },
+  {
+    id: "UC-GESTION-TRAZA",
+    title: "Ver la traza al terminar la instancia",
+    persona: "operador",
+    personaLabel: PERSONA_LABELS.operador,
+    route: "/gestion",
+    perspective:
+      "Terminé el circuito y quiero revisar qué pasó: inicio, decisión, automáticas y fin.",
+    steps: ["Completar el flujo aceptando", "Abrir la traza", "Reabrir desde Completadas"],
+    expected: "La traza muestra inicio, user task, gateway, service task y end event.",
     spec: "e2e/gestion.spec.ts",
   },
   {
@@ -226,6 +256,23 @@ export const USE_CASES: UseCaseDefinition[] = [
     steps: ["Abrir pestaña Completadas", "Abrir Cerradas por rechazo", "Volver a En curso"],
     expected: "Cada pestaña muestra su lista o el vacío correspondiente.",
     spec: "e2e/gestion.spec.ts",
+  },
+  {
+    id: "UC-ISO-INSTANCES",
+    title: "Otro cliente no ve ni resuelve mi instancia",
+    persona: "operador",
+    personaLabel: PERSONA_LABELS.operador,
+    route: "/api/instances",
+    perspective:
+      "Ejecuté un flujo de mi cliente. Otro cliente no debe listarla ni poder resolverla.",
+    steps: [
+      "Crear y publicar un flujo en tenant A",
+      "Iniciar instancia",
+      "Entrar como tenant B",
+      "Listar instancias y intentar resolver",
+    ],
+    expected: "Tenant B no ve la instancia y recibe 404 al resolver.",
+    spec: "e2e/client-isolation.spec.ts",
   },
   {
     id: "UC-MAESTROS-LISTA",

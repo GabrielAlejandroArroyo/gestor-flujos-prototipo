@@ -111,4 +111,46 @@ test.describe("Client isolation (API)", () => {
     const namesB = (jsonB.flows ?? []).map((f) => f.name);
     expect(namesB).not.toContain(uniqueName);
   });
+
+  test("UC-ISO-INSTANCES — another client cannot list, view or resolve the instance", async ({
+    request,
+  }) => {
+    await loginApi(request, "tenant_a", "1234");
+    const draftRes = await request.post("/api/flows", {
+      data: { name: `Instancia aislada ${Date.now()}` },
+    });
+    expect(draftRes.status(), await draftRes.text()).toBe(201);
+    const draft = ((await draftRes.json()) as { flow: { id: string } }).flow;
+    expect((await request.post(`/api/flows/${draft.id}/activate`)).status()).toBe(200);
+
+    const startRes = await request.post("/api/engine/start", {
+      data: { flowId: draft.id, inputValues: {} },
+    });
+    expect(startRes.status(), await startRes.text()).toBe(201);
+    const instance = ((await startRes.json()) as { instance: { id: string; status: string } })
+      .instance;
+    expect(instance.id).toBeTruthy();
+
+    const listA = await request.get("/api/instances");
+    expect(listA.ok()).toBeTruthy();
+    const idsA = ((await listA.json()) as { instances: Array<{ id: string }> }).instances.map(
+      (i) => i.id,
+    );
+    expect(idsA).toContain(instance.id);
+
+    await request.post("/api/auth/logout");
+    await loginApi(request, "tenant_b", "1234");
+
+    const listB = await request.get("/api/instances");
+    expect(listB.ok()).toBeTruthy();
+    const idsB = ((await listB.json()) as { instances: Array<{ id: string }> }).instances.map(
+      (i) => i.id,
+    );
+    expect(idsB).not.toContain(instance.id);
+
+    const resolveB = await request.post("/api/engine/resolve", {
+      data: { instanceId: instance.id, kind: "automatica" },
+    });
+    expect(resolveB.status()).toBe(404);
+  });
 });

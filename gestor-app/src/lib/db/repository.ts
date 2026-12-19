@@ -303,6 +303,9 @@ export async function versionFlow(
 
 async function isInstanceInClientScope(instance: FlowInstance, clientId: string | null): Promise<boolean> {
   if (!clientId) return true;
+  // Prefer the tenant map (works even if the flow row is temporarily missing from the scoped list).
+  const mapped = getFlowClientId(instance.flowId);
+  if (mapped) return mapped === clientId;
   const flow = await getFlowById(instance.flowId);
   return flow !== null;
 }
