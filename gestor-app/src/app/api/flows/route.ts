@@ -1,4 +1,4 @@
-import { isAuthError, requireSessionAppUser } from "@/lib/auth/client-scope";
+import { isAuthError, requireClientAccess, requireSessionAppUser } from "@/lib/auth/client-scope";
 import { listFlows, listReadyFlows, saveFlow } from "@/lib/db/repository";
 import type { MockFlowDefinition } from "@/lib/db/flow-mapper";
 import { createId } from "@/lib/ids";
@@ -31,7 +31,7 @@ function starterGraph(): Pick<MockFlowDefinition, "nodes" | "transitions"> {
 
 export async function GET(request: Request): Promise<NextResponse> {
   try {
-    const auth = await requireSessionAppUser();
+    const auth = await requireClientAccess(request);
     if (isAuthError(auth)) return auth;
     const { searchParams } = new URL(request.url);
     const readyOnly = searchParams.get("readyOnly") === "1" || searchParams.get("ready") === "1";

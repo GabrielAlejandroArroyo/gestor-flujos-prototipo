@@ -5,6 +5,7 @@ import type { FlowDefinition, FlowInstance } from "@/lib/engine/flow-types";
 import { CLIENT_DEMO_A_ID, CLIENT_DEMO_B_ID, CLIENT_DEFAULT_ID } from "@/lib/auth/client-ids";
 import type {
   AppUserRow,
+  ClientApiKeyRow,
   ClientRow,
   EntityRow,
   FlowTypeRow,
@@ -17,6 +18,7 @@ import { flowToRow, rowToFlowDefinition } from "./flow-mapper";
 import type { FlowRow } from "@/lib/supabase/types";
 import { createSampleFlowDefinition } from "@/lib/engine/sample-flow";
 import { createId } from "@/lib/ids";
+import { DEMO_API_KEY_ROWS } from "@/lib/auth/demo-api-keys";
 
 export interface MockAppState {
   clients: ClientRow[];
@@ -30,6 +32,7 @@ export interface MockAppState {
   masterRecords: MasterRecordRow[];
   masterAudit: MasterAuditRow[];
   appUsers: AppUserRow[];
+  apiKeys: ClientApiKeyRow[];
 }
 
 const g = globalThis as typeof globalThis & { __gestorMockState?: MockAppState };
@@ -113,6 +116,15 @@ function seed(): MockAppState {
         updated_at: ts,
       },
     ],
+    apiKeys: DEMO_API_KEY_ROWS.map((k) => ({
+      id: k.id,
+      client_id: k.client_id,
+      name: k.name,
+      token: k.token,
+      active: k.active,
+      created_at: ts,
+      updated_at: ts,
+    })),
   };
 }
 
@@ -122,7 +134,10 @@ export function getMemoryState(): MockAppState {
 }
 
 export function replaceMemoryState(state: MockAppState): void {
-  g.__gestorMockState = state;
+  g.__gestorMockState = {
+    ...state,
+    apiKeys: state.apiKeys ?? [],
+  };
 }
 
 export function getFlowClientId(flowId: string): string | undefined {

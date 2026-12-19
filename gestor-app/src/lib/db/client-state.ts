@@ -44,6 +44,7 @@ export function sliceAppStateForClient(state: MockAppState, clientId: string): M
       );
     }),
     appUsers: state.appUsers.filter((u) => u.client_id === clientId),
+    apiKeys: (state.apiKeys ?? []).filter((k) => k.client_id === clientId),
   };
 }
 
@@ -122,6 +123,10 @@ export function mergeClientAppState(
     appUsers: [
       ...current.appUsers.filter((u) => u.client_id !== clientId),
       ...inc.appUsers,
+    ],
+    apiKeys: [
+      ...(current.apiKeys ?? []).filter((k) => k.client_id !== clientId),
+      ...(inc.apiKeys ?? []),
     ],
   };
 }

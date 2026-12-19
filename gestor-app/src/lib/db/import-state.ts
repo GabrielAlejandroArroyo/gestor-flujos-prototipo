@@ -67,6 +67,11 @@ export async function importAppState(state: MockAppState): Promise<void> {
     "app_users",
     state.appUsers.map((r) => ({ ...r, updated_at: now })),
   );
+  await upsertTable(
+    client,
+    "client_api_keys",
+    (state.apiKeys ?? []).map((r) => ({ ...r, updated_at: now })),
+  );
 
   const flowRows = state.flows.map((f) => {
     const clientId = state.flowClientById[f.id];

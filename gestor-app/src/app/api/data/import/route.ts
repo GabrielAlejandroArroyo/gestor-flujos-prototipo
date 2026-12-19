@@ -110,5 +110,6 @@ function countState(state: ReturnType<typeof parseBootstrapToAppState>) {
     masterRecords: state.masterRecords.length,
     masterAudit: state.masterAudit.length,
     appUsers: state.appUsers.length,
+    apiKeys: (state.apiKeys ?? []).length,
   };
 }

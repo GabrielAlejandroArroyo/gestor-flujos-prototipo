@@ -5,6 +5,7 @@ import type { ClientRow } from "@/lib/supabase/types";
 import type { MockFlowDefinition } from "@/lib/db/flow-mapper";
 import type {
   AppUserRow,
+  ClientApiKeyRow,
   EntityRow,
   FlowTypeRow,
   MasterAuditRow,
@@ -33,6 +34,13 @@ interface MockStorageV3 {
   }>;
   masterRecords: Array<Record<string, unknown> & { id: string; definitionId: string }>;
   masterAuditLog: Array<Record<string, unknown> & { id: string }>;
+  apiKeys?: Array<{
+    id: string;
+    clientId: string;
+    name: string;
+    token: string;
+    active?: boolean;
+  }>;
 }
 
 interface AuthStorage {
@@ -137,6 +145,16 @@ export function parseBootstrapToAppState(bootstrap: BootstrapFile): MockAppState
     updated_at: ts,
   }));
 
+  const apiKeys: ClientApiKeyRow[] = (main.apiKeys ?? []).map((k) => ({
+    id: k.id,
+    client_id: k.clientId,
+    name: k.name,
+    token: k.token,
+    active: k.active !== false,
+    created_at: ts,
+    updated_at: ts,
+  }));
+
   const clients: ClientRow[] = [
     {
       id: CLIENT_DEFAULT_ID,
@@ -158,6 +176,7 @@ export function parseBootstrapToAppState(bootstrap: BootstrapFile): MockAppState
     masterRecords,
     masterAudit,
     appUsers,
+    apiKeys,
   };
 }
 
@@ -206,6 +225,13 @@ export function appStateToMockExport(state: MockAppState, options?: MockExportOp
       label: a.label ?? undefined,
       detail: a.detail ?? undefined,
       clientId: a.client_id,
+    })),
+    apiKeys: (state.apiKeys ?? []).map((k) => ({
+      id: k.id,
+      clientId: k.client_id,
+      name: k.name,
+      token: omitPasswords ? "***" : k.token,
+      active: k.active,
     })),
   };
 

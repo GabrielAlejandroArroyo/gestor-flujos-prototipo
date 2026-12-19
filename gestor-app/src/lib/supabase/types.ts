@@ -116,6 +116,16 @@ export interface AppUserRow {
   updated_at: string;
 }
 
+export interface ClientApiKeyRow {
+  id: string;
+  client_id: string;
+  name: string;
+  token: string;
+  active: boolean;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface Database {
   public: {
     Tables: {
@@ -128,6 +138,11 @@ export interface Database {
       master_records: { Row: MasterRecordRow; Insert: Partial<MasterRecordRow> & Pick<MasterRecordRow, "id" | "definition_id" | "values" | "client_id">; Update: Partial<MasterRecordRow> };
       master_audit: { Row: MasterAuditRow; Insert: Partial<MasterAuditRow> & Pick<MasterAuditRow, "id" | "at" | "area" | "action" | "client_id">; Update: Partial<MasterAuditRow> };
       app_users: { Row: AppUserRow; Insert: Partial<AppUserRow> & Pick<AppUserRow, "id" | "username" | "display_name" | "client_id">; Update: Partial<AppUserRow> };
+      client_api_keys: {
+        Row: ClientApiKeyRow;
+        Insert: Partial<ClientApiKeyRow> & Pick<ClientApiKeyRow, "id" | "client_id" | "name" | "token">;
+        Update: Partial<ClientApiKeyRow>;
+      };
     };
   };
 }
