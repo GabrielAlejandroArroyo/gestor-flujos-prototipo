@@ -28,6 +28,12 @@ const API_GROUPS = [
       { method: "PATCH", path: "/api/flows/{id}", note: "Actualizar definición (borrador)" },
       { method: "POST", path: "/api/flows/{id}/activate", note: "Publicar borrador → listo" },
       { method: "POST", path: "/api/flows/{id}/version", note: "Versionar flujo listo" },
+      { method: "GET", path: "/api/activities?q=", note: "Catálogo de actividades del cliente" },
+      {
+        method: "POST",
+        path: "/api/activities/reuse",
+        note: "Clonar actividad en un flujo borrador",
+      },
     ],
   },
   {

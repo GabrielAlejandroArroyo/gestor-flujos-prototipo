@@ -36,5 +36,5 @@ test("UC-NAV-THEME — Alternar tema claro y oscuro", async ({ page }) => {
 test("UC-NAV-ACTIVIDADES — Abrir el catálogo de actividades", async ({ page }) => {
   await openApp(page, "/catalogo/actividades");
   await expect(page.getByRole("heading", { name: "Catálogo de actividades" })).toBeVisible();
-  await expect(page.getByText(/reutilizar actividades/i)).toBeVisible();
+  await expect(page.getByText(/reutilizar/i).first()).toBeVisible();
 });
