@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { loginAsLuna } from "./helpers";
 
 test("UC-DATOS-IMPORT — Importar dataset de testing", async ({ page }) => {
   await page.goto("/datos");
@@ -9,6 +10,7 @@ test("UC-DATOS-IMPORT — Importar dataset de testing", async ({ page }) => {
 });
 
 test("UC-DATOS-EXPORT — Exportar estado en formato mock", async ({ page }) => {
+  await loginAsLuna(page);
   await page.goto("/datos");
   const downloadPromise = page.waitForEvent("download");
   await page.getByTestId("export-json").click();
