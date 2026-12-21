@@ -1,5 +1,5 @@
 import { CLIENT_DEFAULT_ID, CLIENT_DEMO_A_ID, CLIENT_DEMO_B_ID } from "@/lib/auth/client-ids";
-import { DEMO_API_KEY_ROWS } from "@/lib/auth/demo-api-keys";
+import { areDemoApiKeysEnabled, DEMO_API_KEY_ROWS } from "@/lib/auth/demo-api-keys";
 import type { MockAppState } from "@/lib/db/memory-full-state";
 import type { MockFlowDefinition } from "@/lib/db/flow-mapper";
 import { createId } from "@/lib/ids";
@@ -59,6 +59,7 @@ function remapIds<T extends string>(
  * Splits the shared testing bootstrap into two demo tenants without editing prototipo files.
  */
 function ensureDemoApiKeys(state: MockAppState): void {
+  if (!areDemoApiKeysEnabled()) return;
   const ts = nowIso();
   if (!state.apiKeys) state.apiKeys = [];
   const existingTokens = new Set(state.apiKeys.map((k) => k.token));

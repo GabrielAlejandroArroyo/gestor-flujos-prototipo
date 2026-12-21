@@ -16,6 +16,11 @@ import type {
 } from "@/lib/supabase/types";
 import { flowToRow, rowToFlowDefinition, type MockFlowDefinition } from "./flow-mapper";
 import { CLIENT_DEFAULT_ID } from "@/lib/auth/client-ids";
+import {
+  areDemoApiKeysEnabled,
+  isDemoApiKeyId,
+  isDemoApiKeyToken,
+} from "@/lib/auth/demo-api-keys";
 import type { MockAppState } from "./memory-full-state";
 import {
   getFlowClientId,
@@ -63,19 +68,21 @@ async function resolveScopedClientId(): Promise<string | null> {
   return user?.client_id ?? null;
 }
 
+function rejectDemoKeyWhenDisabled(row: ClientApiKeyRow | null): ClientApiKeyRow | null {
+  if (!row || areDemoApiKeysEnabled()) return row;
+  if (isDemoApiKeyId(row.id) || isDemoApiKeyToken(row.token)) return null;
+  return row;
+}
+
 export async function findActiveApiKeyByToken(token: string): Promise<ClientApiKeyRow | null> {
   const trimmed = token.trim();
   if (!trimmed) return null;
+  if (!areDemoApiKeysEnabled() && isDemoApiKeyToken(trimmed)) return null;
 
-  if (!isSupabaseConfigured()) {
-    const key = (getMemoryState().apiKeys ?? []).find((k) => k.token === trimmed && k.active);
-    return key ?? null;
-  }
-
-  const client = createSupabaseServerClient();
+  const client = isSupabaseConfigured() ? createSupabaseServerClient() : null;
   if (!client) {
     const key = (getMemoryState().apiKeys ?? []).find((k) => k.token === trimmed && k.active);
-    return key ?? null;
+    return rejectDemoKeyWhenDisabled(key ?? null);
   }
 
   const { data, error } = await client
@@ -85,7 +92,7 @@ export async function findActiveApiKeyByToken(token: string): Promise<ClientApiK
     .eq("active", true)
     .maybeSingle();
   if (error) throw new Error(error.message);
-  return (data as ClientApiKeyRow | null) ?? null;
+  return rejectDemoKeyWhenDisabled((data as ClientApiKeyRow | null) ?? null);
 }
 
 export class CrossTenantWriteError extends Error {

@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { DEMO_API_KEY_A } from "@/lib/auth/demo-api-keys";
 
 interface HealthPayload {
   status: string;
@@ -61,7 +60,14 @@ const API_GROUPS = [
   },
 ] as const;
 
-export default function IntegracionClient(): React.ReactElement {
+interface IntegracionClientProps {
+  /** Only set by the server when demo keys are enabled (E2E / test mode). */
+  demoApiKey: string | null;
+}
+
+export default function IntegracionClient({
+  demoApiKey,
+}: IntegracionClientProps): React.ReactElement {
   const [baseUrl, setBaseUrl] = useState("");
   const [health, setHealth] = useState<HealthPayload | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
@@ -81,6 +87,10 @@ export default function IntegracionClient(): React.ReactElement {
   }, []);
 
   const origin = baseUrl || "http://localhost:3000";
+  const exampleApiKey = demoApiKey ?? "<TU_API_KEY>";
+  const exampleLogin = demoApiKey
+    ? '{"username":"luna","password":"1234"}'
+    : '{"username":"<TU_USUARIO>","password":"<TU_CLAVE>"}';
 
   return (
     <div className="integracion-layout">
@@ -150,9 +160,17 @@ export default function IntegracionClient(): React.ReactElement {
           cliente en <code>Authorization: Bearer …</code> o en <code>X-Api-Key</code>. Una clave de
           otro cliente no ve esos datos.
         </p>
-        <p>
-          Clave demo del cliente A (prototipo): <code data-testid="demo-api-key-a">{DEMO_API_KEY_A}</code>
-        </p>
+        {demoApiKey ? (
+          <p>
+            Clave demo del cliente A (modo de pruebas):{" "}
+            <code data-testid="demo-api-key-a">{demoApiKey}</code>
+          </p>
+        ) : (
+          <p data-testid="api-key-private-note">
+            Cada cliente usa la clave de API privada que tiene asignada. Reemplace{" "}
+            <code>&lt;TU_API_KEY&gt;</code> en los ejemplos por esa clave.
+          </p>
+        )}
       </section>
 
       <section className="panel">
@@ -160,16 +178,16 @@ export default function IntegracionClient(): React.ReactElement {
         <pre className="integracion-pre">{`curl -s "${origin}/api/health" | jq .
 
 curl -s "${origin}/api/flows?readyOnly=1" \\
-  -H "Authorization: Bearer ${DEMO_API_KEY_A}"
+  -H "Authorization: Bearer ${exampleApiKey}"
 
 curl -s -X POST "${origin}/api/engine/start" \\
-  -H "Authorization: Bearer ${DEMO_API_KEY_A}" \\
+  -H "Authorization: Bearer ${exampleApiKey}" \\
   -H "Content-Type: application/json" \\
   -d '{"flowId":"flow_exclusive_a","inputValues":{}}'
 
 curl -s -X POST "${origin}/api/auth/login" \\
   -H "Content-Type: application/json" \\
-  -d '{"username":"luna","password":"1234"}'`}</pre>
+  -d '${exampleLogin}'`}</pre>
       </section>
 
       <section className="panel">
