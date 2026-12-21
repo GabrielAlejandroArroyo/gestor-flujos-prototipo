@@ -7,7 +7,7 @@ const g = globalThis as typeof globalThis & { __gestorDevSessionSecret?: Buffer 
 export class SessionSecretMissingError extends Error {
   constructor() {
     super(
-      `SESSION_SECRET must be set with at least ${SESSION_SECRET_MIN_LENGTH} characters in production`,
+      `SESSION_SECRET must be at least ${SESSION_SECRET_MIN_LENGTH} characters (required in production)`,
     );
     this.name = "SessionSecretMissingError";
   }
@@ -15,17 +15,19 @@ export class SessionSecretMissingError extends Error {
 
 /**
  * Resolved at call time, never at import: `next build` runs with NODE_ENV=production and no
- * secrets. Outside production a random per-process secret is used when none is configured.
+ * secrets. Outside production a random per-process secret is used when none is configured;
+ * an explicitly configured secret must meet the minimum length in every environment.
  */
 function resolveSessionSecret(): Buffer | string | null {
   const configured = process.env.SESSION_SECRET?.trim();
-  if (process.env.NODE_ENV === "production") {
-    if (!configured || configured.length < SESSION_SECRET_MIN_LENGTH) return null;
-    return configured;
-  }
-  if (configured) return configured;
+  if (configured) return configured.length >= SESSION_SECRET_MIN_LENGTH ? configured : null;
+  if (process.env.NODE_ENV === "production") return null;
   if (!g.__gestorDevSessionSecret) g.__gestorDevSessionSecret = randomBytes(32);
   return g.__gestorDevSessionSecret;
+}
+
+export function isSessionSecretReady(): boolean {
+  return resolveSessionSecret() !== null;
 }
 
 function hmac(secret: Buffer | string, data: string): Buffer {

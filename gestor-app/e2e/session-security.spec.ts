@@ -3,14 +3,18 @@ import { expect, test } from "@playwright/test";
 import {
   areDemoApiKeysEnabled,
   DEMO_API_KEY_A,
+  DEMO_API_KEY_B,
   DEMO_API_KEY_ROWS,
 } from "../src/lib/auth/demo-api-keys";
 import {
+  isSessionSecretReady,
   openSessionCookieValue,
   sealSessionCookieValue,
 } from "../src/lib/auth/session-cookie";
+import { POST as loginPost } from "../src/app/api/auth/login/route";
 import { findActiveApiKeyByToken } from "../src/lib/db/repository";
 import { getMemoryState } from "../src/lib/db/memory-full-state";
+import { parseBootstrapToAppState } from "../src/lib/mock/bootstrap";
 
 const COOKIE_NAME = "gestor_mock_session";
 const OLD_HARDCODED_KEY = "gestor-prototype-session-signing-v1";
@@ -128,11 +132,39 @@ test.describe("Session security and demo keys (#30)", () => {
 
     for (const secret of [undefined, "too-short-secret"]) {
       await withEnv({ NODE_ENV: "production", SESSION_SECRET: secret }, () => {
+        expect(isSessionSecretReady()).toBe(false);
         expect(() => sealSessionCookieValue('{"id":"u1"}')).toThrow(/SESSION_SECRET/);
         expect(openSessionCookieValue(sealed)).toBeNull();
         expect(openSessionCookieValue(signWith(OLD_HARDCODED_KEY, { id: "u1" }))).toBeNull();
       });
     }
+
+    await withEnv({ NODE_ENV: "development", SESSION_SECRET: "too-short-secret" }, () => {
+      expect(isSessionSecretReady()).toBe(false);
+      expect(() => sealSessionCookieValue('{"id":"u1"}')).toThrow(/SESSION_SECRET/);
+    });
+    await withEnv({ NODE_ENV: "development", SESSION_SECRET: undefined }, () =>
+      expect(isSessionSecretReady()).toBe(true),
+    );
+
+    const loginWith = (password: string): Request =>
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username: "tenant_a", password }),
+      });
+    await withEnv({ NODE_ENV: "production", SESSION_SECRET: "too-short-secret" }, async () => {
+      const good = await loginPost(loginWith("1234"));
+      const bad = await loginPost(loginWith("wrong-password"));
+      expect(good.status).toBe(503);
+      expect(bad.status).toBe(good.status);
+      const goodBody = await good.text();
+      expect(await bad.text()).toBe(goodBody);
+      expect(JSON.parse(goodBody)).toEqual({
+        error: "Configuración de sesión incompleta en el servidor.",
+      });
+      expect(goodBody).not.toMatch(/SESSION_SECRET|must|characters/);
+    });
   });
 
   test("UC-SEC-DEMO-KEYS — fixed demo keys are off outside test mode", async () => {
@@ -157,12 +189,56 @@ test.describe("Session security and demo keys (#30)", () => {
       { id: "key_private", client_id: "client_demo_a", name: "Privada", token: privateToken, active: true, created_at: ts, updated_at: ts },
     ];
 
+    const reusedDemoIdToken = `gf_reused_${randomBytes(8).toString("hex")}`;
+    state.apiKeys.push({
+      id: "key_demo_a",
+      client_id: "client_demo_a",
+      name: "Demo con otro token",
+      token: reusedDemoIdToken,
+      active: true,
+      created_at: ts,
+      updated_at: ts,
+    });
+
     await withEnv({ NODE_ENV: "development", GESTOR_ALLOW_DEMO_KEYS: undefined }, async () => {
       expect(await findActiveApiKeyByToken(DEMO_API_KEY_A)).toBeNull();
+      expect(await findActiveApiKeyByToken(DEMO_API_KEY_B)).toBeNull();
+      expect(await findActiveApiKeyByToken(reusedDemoIdToken)).toBeNull();
       expect((await findActiveApiKeyByToken(privateToken))?.id).toBe("key_private");
     });
     await withEnv({ NODE_ENV: "production", GESTOR_ALLOW_DEMO_KEYS: "1" }, async () => {
       expect(await findActiveApiKeyByToken(DEMO_API_KEY_A)).toBeNull();
+      expect(await findActiveApiKeyByToken(DEMO_API_KEY_B)).toBeNull();
     });
+
+    const bootstrap = {
+      entries: {
+        gestor_flujos_prototipo_v3: JSON.stringify({
+          flows: [],
+          instances: [],
+          flowTypes: [],
+          entities: [],
+          masterDefinitions: [],
+          masterRecords: [],
+          masterAuditLog: [],
+          apiKeys: [
+            ...DEMO_API_KEY_ROWS.map((k) => ({ id: k.id, clientId: k.client_id, name: k.name, token: k.token })),
+            { id: "key_demo_b", clientId: "client_demo_b", name: "Demo B reusada", token: reusedDemoIdToken },
+            { id: "key_private", clientId: "client_demo_a", name: "Privada", token: privateToken },
+          ],
+        }),
+      },
+    };
+    await withEnv({ NODE_ENV: "development", GESTOR_ALLOW_DEMO_KEYS: undefined }, () =>
+      expect((parseBootstrapToAppState(bootstrap).apiKeys ?? []).map((k) => k.id)).toEqual(["key_private"]),
+    );
+    await withEnv({ NODE_ENV: "development", GESTOR_ALLOW_DEMO_KEYS: "1" }, () =>
+      expect((parseBootstrapToAppState(bootstrap).apiKeys ?? []).map((k) => k.id)).toEqual([
+        "key_demo_a",
+        "key_demo_b",
+        "key_demo_b",
+        "key_private",
+      ]),
+    );
   });
 });

@@ -1,6 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+
+const subscribeToNothing = (): (() => void) => () => {};
+const getWindowOrigin = (): string => window.location.origin;
+const getServerOrigin = (): string => "";
 
 interface HealthPayload {
   status: string;
@@ -68,14 +72,12 @@ interface IntegracionClientProps {
 export default function IntegracionClient({
   demoApiKey,
 }: IntegracionClientProps): React.ReactElement {
-  const [baseUrl, setBaseUrl] = useState("");
+  const baseUrl = useSyncExternalStore(subscribeToNothing, getWindowOrigin, getServerOrigin);
   const [health, setHealth] = useState<HealthPayload | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
 
   useEffect(() => {
-    const origin = window.location.origin;
-    setBaseUrl(origin);
-    fetch(`${origin}/api/health`)
+    fetch(`${window.location.origin}/api/health`)
       .then(async (r) => {
         if (!r.ok) throw new Error(`HTTP ${r.status}`);
         return r.json() as Promise<HealthPayload>;

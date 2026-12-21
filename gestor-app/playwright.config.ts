@@ -28,7 +28,8 @@ export default defineConfig({
   webServer: {
     command: `npx next dev --port ${PORT}`,
     url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
+    // A reused `next dev` would lack GESTOR_ALLOW_DEMO_KEYS / SESSION_SECRET below.
+    reuseExistingServer: false,
     timeout: 120_000,
     env: {
       ...(process.env as Record<string, string>),

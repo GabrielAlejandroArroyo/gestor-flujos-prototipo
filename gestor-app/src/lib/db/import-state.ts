@@ -4,6 +4,7 @@ import { createSupabaseServerClient, isSupabaseConfigured } from "@/lib/supabase
 import type { MockFlowDefinition } from "./flow-mapper";
 import { flowToRow } from "./flow-mapper";
 import { instanceToRow } from "./instance-mapper";
+import { withoutDisabledDemoKeys } from "@/lib/auth/demo-api-keys";
 
 async function upsertTable(
   client: NonNullable<ReturnType<typeof createSupabaseServerClient>>,
@@ -70,7 +71,7 @@ export async function importAppState(state: MockAppState): Promise<void> {
   await upsertTable(
     client,
     "client_api_keys",
-    (state.apiKeys ?? []).map((r) => ({ ...r, updated_at: now })),
+    withoutDisabledDemoKeys(state.apiKeys ?? []).map((r) => ({ ...r, updated_at: now })),
   );
 
   const flowRows = state.flows.map((f) => {

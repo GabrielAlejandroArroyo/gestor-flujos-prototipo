@@ -18,6 +18,19 @@ if ((Test-Path $EnvFile) -and -not $Force) {
 }
 
 Copy-Item -LiteralPath $Example -Destination $EnvFile -Force
+
+# Random SESSION_SECRET (64 hex chars); the value is never printed.
+$secretBytes = New-Object byte[] 32
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($secretBytes)
+$rng.Dispose()
+$sessionSecret = -join ($secretBytes | ForEach-Object { $_.ToString("x2") })
+$envContent = Get-Content -LiteralPath $EnvFile -Raw
+$envContent = [regex]::Replace($envContent, '(?m)^SESSION_SECRET=[ \t]*(?=\r?$)', "SESSION_SECRET=$sessionSecret")
+Set-Content -LiteralPath $EnvFile -Value $envContent -NoNewline -Encoding utf8
+Remove-Variable sessionSecret, secretBytes
+
 Write-Host "Creado: $EnvFile" -ForegroundColor Green
+Write-Host "SESSION_SECRET generado (no se muestra)."
 Write-Host "Completá NEXT_PUBLIC_SUPABASE_* y SUPABASE_SERVICE_ROLE_KEY (proyecto personal)."
 Write-Host "Luego: .\scripts\gestor.ps1 docker-up   o   .\scripts\gestor.ps1 dev"

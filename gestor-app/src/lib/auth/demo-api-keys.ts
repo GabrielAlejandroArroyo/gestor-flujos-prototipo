@@ -37,3 +37,9 @@ export function isDemoApiKeyToken(token: string): boolean {
 export function isDemoApiKeyId(id: string): boolean {
   return DEMO_IDS.has(id);
 }
+
+/** Drops demo key rows (by id or token) unless demo keys are enabled. */
+export function withoutDisabledDemoKeys<T extends { id: string; token: string }>(rows: T[]): T[] {
+  if (areDemoApiKeysEnabled()) return rows;
+  return rows.filter((r) => !isDemoApiKeyId(r.id) && !isDemoApiKeyToken(r.token));
+}

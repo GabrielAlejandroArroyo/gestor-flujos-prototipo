@@ -1,5 +1,6 @@
 import type { FlowInstance } from "@/lib/engine/flow-types";
 import { CLIENT_DEFAULT_ID } from "@/lib/auth/client-ids";
+import { withoutDisabledDemoKeys } from "@/lib/auth/demo-api-keys";
 import type { MockAppState } from "@/lib/db/memory-full-state";
 import type { ClientRow } from "@/lib/supabase/types";
 import type { MockFlowDefinition } from "@/lib/db/flow-mapper";
@@ -145,7 +146,7 @@ export function parseBootstrapToAppState(bootstrap: BootstrapFile): MockAppState
     updated_at: ts,
   }));
 
-  const apiKeys: ClientApiKeyRow[] = (main.apiKeys ?? []).map((k) => ({
+  const apiKeys: ClientApiKeyRow[] = withoutDisabledDemoKeys(main.apiKeys ?? []).map((k) => ({
     id: k.id,
     client_id: k.clientId,
     name: k.name,
