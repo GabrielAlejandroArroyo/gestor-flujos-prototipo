@@ -77,10 +77,11 @@ export async function POST(request: Request): Promise<NextResponse> {
         { status: 409 },
       );
     }
-    await importClientAppState(incoming, clientId);
+    const result = await importClientAppState(incoming, clientId);
     return NextResponse.json({
       ok: true,
-      counts: countState(incoming),
+      counts: countState(result.imported),
+      dropped: result.dropped,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Error al importar";

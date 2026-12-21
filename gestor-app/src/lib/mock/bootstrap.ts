@@ -14,6 +14,9 @@ import type {
   MasterRecordRow,
 } from "@/lib/supabase/types";
 
+/** Token value written by the export when secrets are omitted. */
+export const MASKED_TOKEN = "***";
+
 export interface BootstrapFile {
   version?: number;
   environment?: string;
@@ -231,7 +234,7 @@ export function appStateToMockExport(state: MockAppState, options?: MockExportOp
       id: k.id,
       clientId: k.client_id,
       name: k.name,
-      token: omitPasswords ? "***" : k.token,
+      token: omitPasswords ? MASKED_TOKEN : k.token,
       active: k.active,
     })),
   };
