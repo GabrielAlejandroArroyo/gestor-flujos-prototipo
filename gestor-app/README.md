@@ -39,6 +39,7 @@ Detalle completo: **[DEPLOY.md](./DEPLOY.md)**
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Clave pública `anon` de Supabase | Supabase → Project Settings → API |
 | `APP_PUBLIC_URL` | URL pública opcional de la app | Vacía en local o URL HTTPS en Vercel |
 | `GESTOR_ALLOW_DEMO_KEYS` | Habilita claves API fijas de muestra solo en pruebas automatizadas (`1` en Playwright; no activar en producción) | Solo suite E2E (`playwright.config.ts`) |
+| `GESTOR_FORCE_MEMORY_DB` | Con `1`, ignora Supabase y usa la base en memoria; también habilita la carga de datos de prueba (nunca en producción). Las pruebas automáticas lo activan para no escribir en la base real. **No configurarla en Vercel.** | Solo suite E2E (`playwright.config.ts`) |
 
 ## Estructura
 

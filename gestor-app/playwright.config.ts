@@ -1,5 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
+// Workers import src/lib directly, so they need the flag too, not only the dev server.
+process.env.GESTOR_FORCE_MEMORY_DB = "1";
+
 const PORT = Number(process.env.E2E_PORT ?? 3000);
 const BASE_URL = process.env.E2E_BASE_URL ?? `http://localhost:${PORT}`;
 
@@ -34,6 +37,8 @@ export default defineConfig({
     env: {
       ...(process.env as Record<string, string>),
       GESTOR_ALLOW_DEMO_KEYS: "1",
+      // Blank Supabase vars are dropped on Windows and .env.local reloads them; a positive flag survives.
+      GESTOR_FORCE_MEMORY_DB: "1",
       SESSION_SECRET: process.env.SESSION_SECRET || "e2e-test-session-secret-32-chars-minimum!!",
     },
   },

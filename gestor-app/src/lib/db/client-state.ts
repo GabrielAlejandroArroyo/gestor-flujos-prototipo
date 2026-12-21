@@ -1,5 +1,24 @@
 import type { MockAppState } from "./memory-full-state";
 
+/** Copy of `state` with every row owned by `clientId`; incoming client ids are never trusted. */
+export function stampClient(state: MockAppState, clientId: string): MockAppState {
+  const own = <T extends { client_id: string }>(rows: T[]): T[] =>
+    rows.map((r) => ({ ...r, client_id: clientId }));
+  return {
+    clients: [],
+    flows: state.flows.map((f) => ({ ...f })),
+    flowClientById: Object.fromEntries(state.flows.map((f) => [f.id, clientId])),
+    instances: state.instances.map((i) => ({ ...i })),
+    flowTypes: own(state.flowTypes),
+    entities: own(state.entities),
+    masterDefinitions: own(state.masterDefinitions),
+    masterRecords: own(state.masterRecords),
+    masterAudit: own(state.masterAudit),
+    appUsers: own(state.appUsers),
+    apiKeys: own(state.apiKeys ?? []),
+  };
+}
+
 export function sliceAppStateForClient(state: MockAppState, clientId: string): MockAppState {
   const flowIds = new Set(
     state.flows.filter((f) => state.flowClientById[f.id] === clientId).map((f) => f.id),
@@ -45,6 +64,61 @@ export function sliceAppStateForClient(state: MockAppState, clientId: string): M
     }),
     appUsers: state.appUsers.filter((u) => u.client_id === clientId),
     apiKeys: (state.apiKeys ?? []).filter((k) => k.client_id === clientId),
+  };
+}
+
+/** Replaces own rows by id and appends new ones; incoming rows whose id belongs to someone else are skipped. */
+function upsertOwnRows<T extends { id: string }>(
+  current: T[],
+  incoming: T[],
+  isOwn: (row: T) => boolean,
+): T[] {
+  const foreignIds = new Set(current.filter((r) => !isOwn(r)).map((r) => r.id));
+  const byId = new Map(incoming.filter((r) => !foreignIds.has(r.id)).map((r) => [r.id, r]));
+  const currentIds = new Set(current.map((r) => r.id));
+  return [
+    ...current.map((r) => byId.get(r.id) ?? r),
+    ...[...byId.values()].filter((r) => !currentIds.has(r.id)),
+  ];
+}
+
+/**
+ * Memory counterpart of the Supabase tenant import: upserts `slice` by id without deleting
+ * own rows missing from it, and never touches `clients` or other clients' rows.
+ */
+export function upsertClientAppState(
+  current: MockAppState,
+  slice: MockAppState,
+  clientId: string,
+): MockAppState {
+  const isOwnRow = (r: { client_id?: string | null }) => r.client_id === clientId;
+  const isOwnFlowId = (flowId: string) => current.flowClientById[flowId] === clientId;
+
+  const flows = upsertOwnRows(current.flows, slice.flows, (f) => isOwnFlowId(f.id));
+  const currentFlowIds = new Set(current.flows.map((f) => f.id));
+  const flowClientById = { ...current.flowClientById };
+  for (const f of slice.flows) {
+    if (!currentFlowIds.has(f.id) || isOwnFlowId(f.id)) flowClientById[f.id] = clientId;
+  }
+
+  const instances = upsertOwnRows(
+    current.instances,
+    slice.instances.filter((i) => flowClientById[i.flowId] === clientId),
+    (i) => isOwnFlowId(i.flowId),
+  );
+
+  return {
+    clients: current.clients,
+    flows,
+    flowClientById,
+    instances,
+    flowTypes: upsertOwnRows(current.flowTypes, slice.flowTypes, isOwnRow),
+    entities: upsertOwnRows(current.entities, slice.entities, isOwnRow),
+    masterDefinitions: upsertOwnRows(current.masterDefinitions, slice.masterDefinitions, isOwnRow),
+    masterRecords: upsertOwnRows(current.masterRecords, slice.masterRecords, isOwnRow),
+    masterAudit: upsertOwnRows(current.masterAudit, slice.masterAudit, isOwnRow),
+    appUsers: upsertOwnRows(current.appUsers, slice.appUsers, isOwnRow),
+    apiKeys: upsertOwnRows(current.apiKeys ?? [], slice.apiKeys ?? [], isOwnRow),
   };
 }
 

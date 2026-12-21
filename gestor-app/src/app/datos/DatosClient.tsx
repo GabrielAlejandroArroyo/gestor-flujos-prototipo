@@ -2,7 +2,11 @@
 
 import { useState } from "react";
 
-export default function DatosClient(): React.ReactElement {
+export default function DatosClient({
+  canImportTesting,
+}: {
+  canImportTesting: boolean;
+}): React.ReactElement {
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -61,15 +65,17 @@ export default function DatosClient(): React.ReactElement {
       ) : null}
       {error ? <p style={{ color: "var(--danger)" }}>{error}</p> : null}
       <div className="preview-actions">
-        <button
-          type="button"
-          className="btn btn-primary"
-          data-testid="import-testing"
-          disabled={busy}
-          onClick={importTesting}
-        >
-          Importar testing-bootstrap
-        </button>
+        {canImportTesting ? (
+          <button
+            type="button"
+            className="btn btn-primary"
+            data-testid="import-testing"
+            disabled={busy}
+            onClick={importTesting}
+          >
+            Importar testing-bootstrap
+          </button>
+        ) : null}
         <button
           type="button"
           className="btn btn-ghost"
