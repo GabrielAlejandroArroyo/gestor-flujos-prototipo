@@ -6,6 +6,8 @@ import { mergeClientAppState } from "@/lib/db/client-state";
 import { assignDemoTenants, ensureKnownClients, ensureDefaultClientOnState } from "@/lib/mock/demo-tenants";
 import { parseBootstrapToAppState, type BootstrapFile } from "@/lib/mock/bootstrap";
 import { getSessionAppUser } from "@/lib/auth/session";
+import { isTestBootstrapEnabled } from "@/lib/auth/test-bootstrap";
+import type { MockAppState } from "@/lib/db/memory-full-state";
 import { NextResponse } from "next/server";
 
 async function loadTestingBootstrap(): Promise<BootstrapFile> {
@@ -27,21 +29,23 @@ async function loadE2eTwoClientsFixture(): Promise<BootstrapFile> {
   return JSON.parse(raw) as BootstrapFile;
 }
 
-function isProduction(): boolean {
-  return process.env.NODE_ENV === "production";
+function unauthorized(): NextResponse {
+  return NextResponse.json({ error: "No autorizado." }, { status: 401 });
+}
+
+async function loadTestSeed(useTestingBootstrap: boolean): Promise<MockAppState> {
+  if (useTestingBootstrap) {
+    return assignDemoTenants(parseBootstrapToAppState(await loadTestingBootstrap()));
+  }
+  const state = parseBootstrapToAppState(await loadE2eTwoClientsFixture());
+  ensureKnownClients(state);
+  return state;
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
   try {
-    const sessionUser = await getSessionAppUser();
     const contentType = request.headers.get("content-type") ?? "";
-
-    if (!contentType.includes("application/json")) {
-      if (sessionUser) {
-        return NextResponse.json({ error: "No autorizado." }, { status: 401 });
-      }
-      return NextResponse.json({ error: "No autorizado." }, { status: 401 });
-    }
+    if (!contentType.includes("application/json")) return unauthorized();
 
     const body = (await request.json()) as
       | BootstrapFile
@@ -51,36 +55,15 @@ export async function POST(request: Request): Promise<NextResponse> {
     const useE2eTwoClientsFixture =
       "useE2eTwoClientsFixture" in body && body.useE2eTwoClientsFixture === true;
 
-    if (!sessionUser) {
-      if (useTestingBootstrap) {
-        const bootstrap = await loadTestingBootstrap();
-        let state = parseBootstrapToAppState(bootstrap);
-        state = assignDemoTenants(state);
-        await importAppState(state);
-        return NextResponse.json({
-          ok: true,
-          counts: countState(state),
-        });
-      }
-      if (useE2eTwoClientsFixture) {
-        if (isProduction()) {
-          return NextResponse.json({ error: "No autorizado." }, { status: 401 });
-        }
-        const bootstrap = await loadE2eTwoClientsFixture();
-        let state = parseBootstrapToAppState(bootstrap);
-        ensureKnownClients(state);
-        await importAppState(state);
-        return NextResponse.json({
-          ok: true,
-          counts: countState(state),
-        });
-      }
-      return NextResponse.json({ error: "No autorizado." }, { status: 401 });
+    if (useTestingBootstrap || useE2eTwoClientsFixture) {
+      if (!isTestBootstrapEnabled()) return unauthorized();
+      const state = await loadTestSeed(useTestingBootstrap);
+      await importAppState(state);
+      return NextResponse.json({ ok: true, counts: countState(state) });
     }
 
-    if (useTestingBootstrap || useE2eTwoClientsFixture) {
-      return NextResponse.json({ error: "No autorizado." }, { status: 401 });
-    }
+    const sessionUser = await getSessionAppUser();
+    if (!sessionUser) return unauthorized();
 
     if (!("entries" in body)) {
       return NextResponse.json({ error: "Cuerpo de import inválido." }, { status: 400 });
