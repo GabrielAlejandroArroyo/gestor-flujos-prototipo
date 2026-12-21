@@ -30,6 +30,11 @@ export default defineConfig({
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
+    env: {
+      ...(process.env as Record<string, string>),
+      GESTOR_ALLOW_DEMO_KEYS: "1",
+      SESSION_SECRET: process.env.SESSION_SECRET || "e2e-test-session-secret-32-chars-minimum!!",
+    },
   },
   projects: [
     { name: "setup", testMatch: /global\.setup\.ts/ },

@@ -40,6 +40,7 @@ export async function setSessionCookie(user: SessionUser): Promise<void> {
   jar.set(COOKIE_NAME, sealSessionCookieValue(payload), {
     httpOnly: true,
     sameSite: "lax",
+    secure: process.env.NODE_ENV === "production" && !process.env.APP_PUBLIC_URL?.startsWith("http://"),
     path: "/",
     maxAge: 60 * 60 * 24 * 7,
   });
