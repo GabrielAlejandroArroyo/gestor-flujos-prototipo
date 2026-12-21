@@ -18,7 +18,7 @@ import { flowToRow, rowToFlowDefinition } from "./flow-mapper";
 import type { FlowRow } from "@/lib/supabase/types";
 import { createSampleFlowDefinition } from "@/lib/engine/sample-flow";
 import { createId } from "@/lib/ids";
-import { DEMO_API_KEY_ROWS } from "@/lib/auth/demo-api-keys";
+import { areDemoApiKeysEnabled, DEMO_API_KEY_ROWS } from "@/lib/auth/demo-api-keys";
 
 export interface MockAppState {
   clients: ClientRow[];
@@ -116,7 +116,7 @@ function seed(): MockAppState {
         updated_at: ts,
       },
     ],
-    apiKeys: DEMO_API_KEY_ROWS.map((k) => ({
+    apiKeys: DEMO_API_KEY_ROWS.filter(() => areDemoApiKeysEnabled()).map((k) => ({
       id: k.id,
       client_id: k.client_id,
       name: k.name,

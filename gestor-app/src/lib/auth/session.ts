@@ -1,4 +1,4 @@
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import type { AppUserRow } from "@/lib/supabase/types";
 import { findAppUserById, findAppUserByUsername } from "@/lib/db/repository";
 import { openSessionCookieValue, sealSessionCookieValue } from "@/lib/auth/session-cookie";
@@ -34,12 +34,25 @@ export async function loginWithPassword(
   };
 }
 
+const LOCAL_HOST = /^(localhost|127\.0\.0\.1)(:\d+)?$/;
+
+/** HTTPS behind a proxy (Vercel) is always Secure; plain HTTP on localhost must not be. */
+async function isSecureRequest(): Promise<boolean> {
+  const h = await headers();
+  const proto = h.get("x-forwarded-proto")?.split(",")[0].trim().toLowerCase();
+  if (proto?.startsWith("https")) return true;
+  if (proto === "http") return false;
+  if (LOCAL_HOST.test((h.get("host") ?? "").toLowerCase())) return false;
+  return process.env.NODE_ENV === "production";
+}
+
 export async function setSessionCookie(user: SessionUser): Promise<void> {
   const jar = await cookies();
   const payload = JSON.stringify(user);
   jar.set(COOKIE_NAME, sealSessionCookieValue(payload), {
     httpOnly: true,
     sameSite: "lax",
+    secure: await isSecureRequest(),
     path: "/",
     maxAge: 60 * 60 * 24 * 7,
   });

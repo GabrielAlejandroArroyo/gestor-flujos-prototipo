@@ -46,6 +46,7 @@ copy .env.example .env
 | `NEXT_PUBLIC_SUPABASE_URL` | Sí | URL del proyecto Supabase |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Sí | Anon key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Recomendada | Escritura segura desde API Routes |
+| `SESSION_SECRET` | Sí | Firma la cookie de sesión. Mínimo 32 caracteres (`openssl rand -hex 32`). Sin ella, en producción el login responde 503 y toda sesión se rechaza. `env-init` la genera sola en `.env` |
 | `APP_PUBLIC_URL` | Recomendada | URL pública (Docker / Vercel) |
 | `HOST_PORT` | Solo Docker | Puerto en el host (default `3000`) |
 
@@ -138,7 +139,9 @@ Scripts npm:
 
 1. [New Project](https://vercel.com/new) → repo `gestor-flujos-prototipo`.
 2. **Root Directory:** `gestor-app`.
-3. Variables de entorno: las mismas que `.env.example`.
+3. Variables de entorno: las mismas que `.env.example`. **`SESSION_SECRET` es obligatoria**
+   (mínimo 32 caracteres, generala con `openssl rand -hex 32`); sin ella el login responde 503.
+   No definas `GESTOR_ALLOW_DEMO_KEYS` en Vercel.
 4. Deploy.
 
 `vercel.json` ya define `installCommand` y `buildCommand`.

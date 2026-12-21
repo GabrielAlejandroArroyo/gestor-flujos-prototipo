@@ -28,8 +28,14 @@ export default defineConfig({
   webServer: {
     command: `npx next dev --port ${PORT}`,
     url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
+    // A reused `next dev` would lack GESTOR_ALLOW_DEMO_KEYS / SESSION_SECRET below.
+    reuseExistingServer: false,
     timeout: 120_000,
+    env: {
+      ...(process.env as Record<string, string>),
+      GESTOR_ALLOW_DEMO_KEYS: "1",
+      SESSION_SECRET: process.env.SESSION_SECRET || "e2e-test-session-secret-32-chars-minimum!!",
+    },
   },
   projects: [
     { name: "setup", testMatch: /global\.setup\.ts/ },
