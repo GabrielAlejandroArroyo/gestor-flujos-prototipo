@@ -1,9 +1,8 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
-import { importAppState } from "@/lib/db/import-state";
-import { getMemoryState } from "@/lib/db/memory-full-state";
-import { mergeClientAppState } from "@/lib/db/client-state";
-import { assignDemoTenants, ensureKnownClients, ensureDefaultClientOnState } from "@/lib/mock/demo-tenants";
+import { findForeignOwnership, importAppState, importClientAppState } from "@/lib/db/import-state";
+import { stampClient } from "@/lib/db/client-state";
+import { assignDemoTenants, ensureKnownClients } from "@/lib/mock/demo-tenants";
 import { parseBootstrapToAppState, type BootstrapFile } from "@/lib/mock/bootstrap";
 import { getSessionAppUser } from "@/lib/auth/session";
 import { isTestBootstrapEnabled } from "@/lib/auth/test-bootstrap";
@@ -69,13 +68,19 @@ export async function POST(request: Request): Promise<NextResponse> {
       return NextResponse.json({ error: "Cuerpo de import inválido." }, { status: 400 });
     }
 
-    let incoming = parseBootstrapToAppState(body);
-    incoming = ensureDefaultClientOnState(incoming);
-    const merged = mergeClientAppState(getMemoryState(), incoming, sessionUser.client_id);
-    await importAppState(merged);
+    const clientId = sessionUser.client_id;
+    const incoming = stampClient(parseBootstrapToAppState(body), clientId);
+    const conflicts = await findForeignOwnership(incoming, clientId);
+    if (conflicts.length > 0) {
+      return NextResponse.json(
+        { error: "El respaldo incluye registros de otro cliente." },
+        { status: 409 },
+      );
+    }
+    await importClientAppState(incoming, clientId);
     return NextResponse.json({
       ok: true,
-      counts: countState(merged),
+      counts: countState(incoming),
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Error al importar";

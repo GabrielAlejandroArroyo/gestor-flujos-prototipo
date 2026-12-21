@@ -1,5 +1,24 @@
 import type { MockAppState } from "./memory-full-state";
 
+/** Copy of `state` with every row owned by `clientId`; incoming client ids are never trusted. */
+export function stampClient(state: MockAppState, clientId: string): MockAppState {
+  const own = <T extends { client_id: string }>(rows: T[]): T[] =>
+    rows.map((r) => ({ ...r, client_id: clientId }));
+  return {
+    clients: [],
+    flows: state.flows.map((f) => ({ ...f })),
+    flowClientById: Object.fromEntries(state.flows.map((f) => [f.id, clientId])),
+    instances: state.instances.map((i) => ({ ...i })),
+    flowTypes: own(state.flowTypes),
+    entities: own(state.entities),
+    masterDefinitions: own(state.masterDefinitions),
+    masterRecords: own(state.masterRecords),
+    masterAudit: own(state.masterAudit),
+    appUsers: own(state.appUsers),
+    apiKeys: own(state.apiKeys ?? []),
+  };
+}
+
 export function sliceAppStateForClient(state: MockAppState, clientId: string): MockAppState {
   const flowIds = new Set(
     state.flows.filter((f) => state.flowClientById[f.id] === clientId).map((f) => f.id),

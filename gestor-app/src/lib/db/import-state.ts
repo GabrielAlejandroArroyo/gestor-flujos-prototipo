@@ -1,13 +1,19 @@
 import type { MockAppState } from "./memory-full-state";
-import { replaceMemoryState } from "./memory-full-state";
+import { getMemoryState, replaceMemoryState } from "./memory-full-state";
 import { createSupabaseServerClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import type { MockFlowDefinition } from "./flow-mapper";
 import { flowToRow } from "./flow-mapper";
 import { instanceToRow } from "./instance-mapper";
+import { mergeClientAppState } from "./client-state";
 import { withoutDisabledDemoKeys } from "@/lib/auth/demo-api-keys";
 
+type DbClient = NonNullable<ReturnType<typeof createSupabaseServerClient>>;
+
+/** Token value written by the export when secrets are omitted. */
+const MASKED_TOKEN = "***";
+
 async function upsertTable(
-  client: NonNullable<ReturnType<typeof createSupabaseServerClient>>,
+  client: DbClient,
   table: string,
   rows: Record<string, unknown>[],
 ): Promise<void> {
@@ -16,28 +22,12 @@ async function upsertTable(
   if (error) throw new Error(`${table}: ${error.message}`);
 }
 
-/**
- * Importa el estado completo del mock a memoria o Supabase.
- */
-export async function importAppState(state: MockAppState): Promise<void> {
-  if (!isSupabaseConfigured()) {
-    replaceMemoryState(state);
-    return;
-  }
+function getDbClient(): DbClient | null {
+  return isSupabaseConfigured() ? createSupabaseServerClient() : null;
+}
 
-  const client = createSupabaseServerClient();
-  if (!client) {
-    replaceMemoryState(state);
-    return;
-  }
-
-  const now = new Date().toISOString();
-
-  await upsertTable(
-    client,
-    "clients",
-    state.clients.map((r) => ({ ...r, updated_at: now })),
-  );
+/** Upserts every table except `clients`. */
+async function upsertStateRows(client: DbClient, state: MockAppState, now: string): Promise<void> {
   await upsertTable(
     client,
     "flow_types",
@@ -87,6 +77,288 @@ export async function importAppState(state: MockAppState): Promise<void> {
     return { ...row, created_at: now, updated_at: now };
   });
   await upsertTable(client, "instances", instanceRows);
+}
 
+/**
+ * Importa el estado completo del mock a memoria o Supabase.
+ */
+export async function importAppState(state: MockAppState): Promise<void> {
+  const client = getDbClient();
+  if (!client) {
+    replaceMemoryState(state);
+    return;
+  }
+
+  const now = new Date().toISOString();
+  await upsertTable(
+    client,
+    "clients",
+    state.clients.map((r) => ({ ...r, updated_at: now })),
+  );
+  await upsertStateRows(client, state, now);
   replaceMemoryState(state);
+}
+
+type OwnedTable =
+  | "flows"
+  | "flow_types"
+  | "entities"
+  | "master_definitions"
+  | "master_records"
+  | "master_audit"
+  | "app_users"
+  | "client_api_keys";
+
+export type OwnershipConflict = { table: string; id: string };
+
+/** Owner per existing id: `null` when the row exists without an owner; missing ids are absent. */
+type Owners = Map<string, string | null>;
+type KeyedOwner = { id: string; client_id: string | null; key: string };
+
+function unique(values: string[]): string[] {
+  return [...new Set(values)];
+}
+
+function memoryRows(table: OwnedTable): Array<{ id: string; client_id: string | null }> {
+  const state = getMemoryState();
+  if (table === "flows") {
+    return state.flows.map((f) => ({ id: f.id, client_id: state.flowClientById[f.id] ?? null }));
+  }
+  const byTable = {
+    flow_types: state.flowTypes,
+    entities: state.entities,
+    master_definitions: state.masterDefinitions,
+    master_records: state.masterRecords,
+    master_audit: state.masterAudit,
+    app_users: state.appUsers,
+    client_api_keys: state.apiKeys ?? [],
+  } satisfies Record<Exclude<OwnedTable, "flows">, Array<{ id: string; client_id: string }>>;
+  return byTable[table].map((r) => ({ id: r.id, client_id: r.client_id ?? null }));
+}
+
+async function ownersById(client: DbClient | null, table: OwnedTable, ids: string[]): Promise<Owners> {
+  const wanted = unique(ids);
+  if (wanted.length === 0) return new Map();
+  if (!client) {
+    const set = new Set(wanted);
+    return new Map(memoryRows(table).filter((r) => set.has(r.id)).map((r) => [r.id, r.client_id]));
+  }
+  const { data, error } = await client.from(table).select("id, client_id").in("id", wanted);
+  if (error) throw new Error(`${table}: ${error.message}`);
+  return new Map(
+    (data ?? []).map((r: { id: string; client_id: string | null }) => [r.id, r.client_id ?? null]),
+  );
+}
+
+async function instanceOwners(client: DbClient | null, ids: string[]): Promise<Owners> {
+  const wanted = unique(ids);
+  if (wanted.length === 0) return new Map();
+  let links: Array<{ id: string; flow_id: string }>;
+  if (!client) {
+    const set = new Set(wanted);
+    links = getMemoryState()
+      .instances.filter((i) => set.has(i.id))
+      .map((i) => ({ id: i.id, flow_id: i.flowId }));
+  } else {
+    const { data, error } = await client.from("instances").select("id, flow_id").in("id", wanted);
+    if (error) throw new Error(`instances: ${error.message}`);
+    links = (data ?? []) as Array<{ id: string; flow_id: string }>;
+  }
+  const flowOwners = await ownersById(client, "flows", links.map((l) => l.flow_id));
+  return new Map(links.map((l) => [l.id, flowOwners.get(l.flow_id) ?? null]));
+}
+
+async function ownersByUniqueKey(
+  client: DbClient | null,
+  table: "app_users" | "client_api_keys",
+  column: "username" | "token",
+  keys: string[],
+): Promise<KeyedOwner[]> {
+  const wanted = unique(keys);
+  if (wanted.length === 0) return [];
+  if (!client) {
+    const set = new Set(wanted);
+    const rows: Array<{ id: string; client_id: string; username?: string; token?: string }> =
+      table === "app_users" ? getMemoryState().appUsers : (getMemoryState().apiKeys ?? []);
+    return rows
+      .filter((r) => set.has(String(r[column])))
+      .map((r) => ({ id: r.id, client_id: r.client_id ?? null, key: String(r[column]) }));
+  }
+  const { data, error } = await client.from(table).select(`id, client_id, ${column}`).in(column, wanted);
+  if (error) throw new Error(`${table}: ${error.message}`);
+  return ((data ?? []) as unknown as Array<Record<string, string | null>>).map((r) => ({
+    id: String(r.id),
+    client_id: r.client_id ?? null,
+    key: String(r[column]),
+  }));
+}
+
+/**
+ * Finds incoming rows that would modify, re-own or attach to data the client does not own.
+ * Rows without an owner (legacy/global) count as foreign. `state` must be stamped first.
+ */
+export async function findForeignOwnership(
+  state: MockAppState,
+  clientId: string,
+): Promise<OwnershipConflict[]> {
+  const client = getDbClient();
+  const conflicts: OwnershipConflict[] = [];
+  const isForeign = (owners: Owners, id: string) => owners.has(id) && owners.get(id) !== clientId;
+
+  const idsByTable: Array<[OwnedTable, string[]]> = [
+    ["flows", state.flows.map((f) => f.id)],
+    ["flow_types", state.flowTypes.map((r) => r.id)],
+    ["entities", state.entities.map((r) => r.id)],
+    ["master_definitions", state.masterDefinitions.map((r) => r.id)],
+    ["master_records", state.masterRecords.map((r) => r.id)],
+    ["master_audit", state.masterAudit.map((r) => r.id)],
+    ["app_users", state.appUsers.map((r) => r.id)],
+    ["client_api_keys", (state.apiKeys ?? []).map((r) => r.id)],
+  ];
+  for (const [table, ids] of idsByTable) {
+    const owners = await ownersById(client, table, ids);
+    for (const id of unique(ids)) if (isForeign(owners, id)) conflicts.push({ table, id });
+  }
+
+  const instOwners = await instanceOwners(client, state.instances.map((i) => i.id));
+  for (const id of unique(state.instances.map((i) => i.id))) {
+    if (isForeign(instOwners, id)) conflicts.push({ table: "instances", id });
+  }
+
+  const incomingFlowIds = new Set(state.flows.map((f) => f.id));
+  const outsideInstances = state.instances.filter((i) => !incomingFlowIds.has(i.flowId));
+  const parentFlowOwners = await ownersById(client, "flows", outsideInstances.map((i) => i.flowId));
+  for (const inst of outsideInstances) {
+    if (parentFlowOwners.get(inst.flowId) !== clientId) conflicts.push({ table: "instances", id: inst.id });
+  }
+
+  const incomingTypeIds = new Set(state.flowTypes.map((r) => r.id));
+  const outsideFlows = state.flows.filter((f) => f.flowTypeId && !incomingTypeIds.has(f.flowTypeId));
+  const typeOwners = await ownersById(client, "flow_types", outsideFlows.map((f) => f.flowTypeId as string));
+  for (const flow of outsideFlows) {
+    if (isForeign(typeOwners, flow.flowTypeId as string)) conflicts.push({ table: "flows", id: flow.id });
+  }
+
+  const incomingDefIds = new Set(state.masterDefinitions.map((r) => r.id));
+  const outsideRecords = state.masterRecords.filter((r) => !incomingDefIds.has(r.definition_id));
+  const defOwners = await ownersById(client, "master_definitions", outsideRecords.map((r) => r.definition_id));
+  for (const rec of outsideRecords) {
+    if (isForeign(defOwners, rec.definition_id)) conflicts.push({ table: "master_records", id: rec.id });
+  }
+
+  const incomingEntityIds = new Set(state.entities.map((r) => r.id));
+  const entityRefs = state.masterDefinitions.map((d) => ({
+    id: d.id,
+    refs: ((d.entity_ids as string[] | null) ?? []).filter((e) => !incomingEntityIds.has(e)),
+  }));
+  const entityOwners = await ownersById(client, "entities", entityRefs.flatMap((d) => d.refs));
+  for (const def of entityRefs) {
+    if (def.refs.some((e) => isForeign(entityOwners, e))) {
+      conflicts.push({ table: "master_definitions", id: def.id });
+    }
+  }
+
+  const collides = (existing: KeyedOwner[], key: string, id: string) =>
+    existing.some((e) => e.key === key && (e.id !== id || e.client_id !== clientId));
+
+  const usernames = await ownersByUniqueKey(client, "app_users", "username", state.appUsers.map((u) => u.username));
+  for (const user of state.appUsers) {
+    if (collides(usernames, user.username, user.id)) conflicts.push({ table: "app_users", id: user.id });
+  }
+
+  const realKeys = (state.apiKeys ?? []).filter((k) => k.token !== MASKED_TOKEN);
+  const tokens = await ownersByUniqueKey(client, "client_api_keys", "token", realKeys.map((k) => k.token));
+  for (const key of realKeys) {
+    if (collides(tokens, key.token, key.id)) conflicts.push({ table: "client_api_keys", id: key.id });
+  }
+
+  return conflicts;
+}
+
+/** Own secrets by id, so masked tokens and omitted passwords keep their real values. */
+async function loadOwnSecrets(
+  client: DbClient | null,
+  clientId: string,
+  keyIds: string[],
+  userIds: string[],
+): Promise<{ tokens: Map<string, string>; passwords: Map<string, string> }> {
+  if (!client) {
+    const state = getMemoryState();
+    const keySet = new Set(keyIds);
+    const userSet = new Set(userIds);
+    return {
+      tokens: new Map(
+        (state.apiKeys ?? [])
+          .filter((k) => k.client_id === clientId && keySet.has(k.id))
+          .map((k) => [k.id, k.token]),
+      ),
+      passwords: new Map(
+        state.appUsers
+          .filter((u) => u.client_id === clientId && userSet.has(u.id))
+          .map((u) => [u.id, u.password]),
+      ),
+    };
+  }
+  const tokens = new Map<string, string>();
+  const passwords = new Map<string, string>();
+  if (keyIds.length > 0) {
+    const { data, error } = await client
+      .from("client_api_keys")
+      .select("id, token")
+      .eq("client_id", clientId)
+      .in("id", unique(keyIds));
+    if (error) throw new Error(`client_api_keys: ${error.message}`);
+    for (const r of (data ?? []) as Array<{ id: string; token: string }>) tokens.set(r.id, r.token);
+  }
+  if (userIds.length > 0) {
+    const { data, error } = await client
+      .from("app_users")
+      .select("id, password")
+      .eq("client_id", clientId)
+      .in("id", unique(userIds));
+    if (error) throw new Error(`app_users: ${error.message}`);
+    for (const r of (data ?? []) as Array<{ id: string; password: string }>) passwords.set(r.id, r.password);
+  }
+  return { tokens, passwords };
+}
+
+/**
+ * Imports one client's slice: never touches `clients` or other clients' rows.
+ * `state` must be stamped and pass {@link findForeignOwnership} first.
+ * Masked tokens / omitted passwords keep the stored value; rows with no stored value are dropped.
+ */
+export async function importClientAppState(state: MockAppState, clientId: string): Promise<void> {
+  const client = getDbClient();
+  const apiKeys = state.apiKeys ?? [];
+  const maskedKeyIds = apiKeys.filter((k) => k.token === MASKED_TOKEN).map((k) => k.id);
+  const passwordlessIds = state.appUsers.filter((u) => !u.password).map((u) => u.id);
+  const secrets = await loadOwnSecrets(client, clientId, maskedKeyIds, passwordlessIds);
+
+  const slice: MockAppState = {
+    ...state,
+    clients: [],
+    apiKeys: withoutDisabledDemoKeys(
+      apiKeys.flatMap((k) => {
+        if (k.token !== MASKED_TOKEN) return [k];
+        const token = secrets.tokens.get(k.id);
+        return token ? [{ ...k, token }] : [];
+      }),
+    ),
+    appUsers: state.appUsers.flatMap((u) => {
+      if (u.password) return [u];
+      const password = secrets.passwords.get(u.id);
+      return password ? [{ ...u, password }] : [];
+    }),
+  };
+
+  if (client) await upsertStateRows(client, slice, new Date().toISOString());
+
+  const current = getMemoryState();
+  replaceMemoryState(
+    mergeClientAppState(
+      current,
+      { ...slice, clients: current.clients.filter((c) => c.id === clientId) },
+      clientId,
+    ),
+  );
 }
