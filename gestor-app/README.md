@@ -24,11 +24,21 @@ Abrir http://localhost:3000 · Integración: http://localhost:3000/integracion
 ## Docker
 
 ```powershell
-copy .env.example .env
+..\scripts\gestor.ps1 env-init   # o copiar .env.example a .env y definir SESSION_SECRET (>= 32 caracteres)
 docker compose up -d --build
 ```
 
 Detalle completo: **[DEPLOY.md](./DEPLOY.md)**
+
+## Variables
+
+| Variable | Para qué | Dónde se consigue |
+|----------|----------|-------------------|
+| `SESSION_SECRET` | Firma privada de la cookie de sesión (obligatoria en producción, mínimo 32 caracteres) | Generada por `.\scripts\gestor.ps1 env-init` o cadena aleatoria propia |
+| `NEXT_PUBLIC_SUPABASE_URL` | Dirección del proyecto Supabase (vacía = modo memoria local) | Supabase → Project Settings → API |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Clave pública `anon` de Supabase | Supabase → Project Settings → API |
+| `APP_PUBLIC_URL` | URL pública opcional de la app | Vacía en local o URL HTTPS en Vercel |
+| `GESTOR_ALLOW_DEMO_KEYS` | Habilita claves API fijas de muestra solo en pruebas automatizadas (`1` en Playwright; no activar en producción) | Solo suite E2E (`playwright.config.ts`) |
 
 ## Estructura
 
