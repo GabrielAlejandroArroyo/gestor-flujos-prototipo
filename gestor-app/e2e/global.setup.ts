@@ -1,6 +1,11 @@
 import { expect, test as setup } from "@playwright/test";
 
 setup("preparar dataset testing en memoria", async ({ request }) => {
+  // Tripwire: stop before writing anything if the app under test is wired to a real database.
+  const health = await request.get("/api/health");
+  expect(health.ok(), await health.text()).toBeTruthy();
+  expect(((await health.json()) as { supabaseConfigured?: boolean }).supabaseConfigured).toBe(false);
+
   const res = await request.post("/api/data/import", {
     data: { useTestingBootstrap: true },
   });
