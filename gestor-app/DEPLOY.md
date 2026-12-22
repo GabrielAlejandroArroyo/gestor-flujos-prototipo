@@ -178,7 +178,13 @@ npx vercel@latest git disconnect --yes --token $env:VERCEL_TOKEN
 
 Alternativa CLI: `printf` o pipe a `npx vercel env add <NAME> production --token $env:VERCEL_TOKEN`.
 
-5. **Secrets en GitHub** (raíz del repo):
+5. **Atajo (pasos 3–5):** desde la raíz del repo, con `VERCEL_TOKEN` y Supabase en `.env.local`:
+
+```powershell
+.\scripts\vercel-publish-setup.ps1
+```
+
+6. **Secrets en GitHub** (manual, si no usás el script):
 
 ```powershell
 cd ..
@@ -189,9 +195,9 @@ gh secret set VERCEL_ORG_ID --body $proj.orgId
 gh secret set VERCEL_PROJECT_ID --body $proj.projectId
 ```
 
-6. **Deploy:** GitHub → Actions → **Deploy Vercel (gestor-app)** → Run workflow. O local: `..\scripts\gestor.ps1 vercel -Production -Force`.
+7. **Deploy:** GitHub → Actions → **Deploy Vercel (gestor-app)** → Run workflow. O local: `..\scripts\gestor.ps1 vercel -Production -Force`.
 
-7. **Verificar:** `GET https://<dominio>/api/health` → `supabaseConfigured: true`; login con usuario de `app_users` en Supabase.
+8. **Verificar:** `GET https://<dominio>/api/health` → `supabaseConfigured: true`; login con usuario de `app_users` en Supabase.
 
 ### Plantilla `.env.local` (copiar a mano)
 
