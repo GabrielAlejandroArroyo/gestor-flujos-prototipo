@@ -51,6 +51,22 @@ test.describe("Supabase anon access closed (issue #32)", () => {
     }
   });
 
+  test("UC-SERVICE-ROLE-MIGRATION — grant migration gives service_role DML on all data tables", async () => {
+    const migrationsDir = path.join(process.cwd(), "supabase", "migrations");
+    const files = await readdir(migrationsDir);
+    const grantFiles = files.filter((f) => /_grant_service_role.*\.sql$/i.test(f)).sort();
+    expect(grantFiles.length, "expected grant_service_role migration").toBeGreaterThan(0);
+
+    const latest = grantFiles[grantFiles.length - 1]!;
+    const sql = (await readFile(path.join(migrationsDir, latest), "utf8")).toLowerCase();
+
+    expect(sql).toMatch(/grant\s+usage\s+on\s+schema\s+public\s+to\s+service_role/);
+    for (const table of ANON_REVOKED_TABLES) {
+      expect(sql).toContain(`public.${table}`);
+    }
+    expect(sql).toMatch(/grant\s+select,\s*insert,\s*update,\s*delete[\s\S]*\bto\s+service_role\b/);
+  });
+
   test("UC-ANON-SERVER — production config requires service role, not anon alone", async () => {
     await withEnv(
       {

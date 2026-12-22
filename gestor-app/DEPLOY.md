@@ -55,8 +55,11 @@ Sin `NEXT_PUBLIC_SUPABASE_URL` **o** sin `SUPABASE_SERVICE_ROLE_KEY`, la app arr
 Verificación opcional tras `db push` (requiere URL + publishable key en el entorno):
 
 ```powershell
-node scripts/verify-anon-postgrest-denied.mjs
+node scripts/verify-anon-postgrest-denied.mjs --load-env
+node scripts/check-supabase-server.mjs --load-env
 ```
+
+`check-supabase-server` debe devolver `queryOk: true`. `verify-anon-postgrest-denied` debe seguir rechazando la publishable key (401).
 
 ---
 
