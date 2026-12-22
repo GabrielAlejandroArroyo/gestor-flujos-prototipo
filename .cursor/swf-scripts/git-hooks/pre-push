@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# SWF Asistente — block pushes that update the default branch directly.
+set -u
+GUARD="${SWF_ROOT:-}/scripts/guard.sh"
+[ -f "$GUARD" ] || GUARD="$(cd "$(dirname "$0")/.." && pwd)/guard.sh"
+[ -f "$GUARD" ] || { echo "SWF: no encuentro guard.sh" >&2; exit 1; }
+
+cwd="$(pwd)"
+# Read stdin refs from git; if any dest is default branch, block via guard.
+while read -r local_ref local_sha remote_ref remote_sha; do
+  branch="${remote_ref##*/}"
+  payload="$(printf '{"cwd":"%s","tool_input":{"command":"git push origin %s"}}' "${cwd//\\/\\\\}" "$branch")"
+  if ! printf '%s' "$payload" | bash "$GUARD"; then
+    exit 2
+  fi
+done
+exit 0

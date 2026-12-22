@@ -60,6 +60,15 @@ Detalle completo: **[DEPLOY.md](./DEPLOY.md)**
 - Supabase (Postgres + RLS dev)
 - `@xyflow/react` (diagrama)
 
+## Publicar
+
+**Deploy:** vercel (root del proyecto en Vercel: `gestor-app`).
+
+- Cada integración a `main` dispara [`.github/workflows/deploy-vercel.yml`](../.github/workflows/deploy-vercel.yml) si están los secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
+- Manual: `..\scripts\gestor.ps1 vercel -Production` (cuenta personal).
+
+Estado del método SWF: [`../docs/swf-estado.md`](../docs/swf-estado.md).
+
 ## Licencia / despliegue
 
 Repo personal; ver [`../DESPLIEGUE.md`](../DESPLIEGUE.md) y [`../PLATINO.md`](../PLATINO.md).
