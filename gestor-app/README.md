@@ -36,7 +36,8 @@ Detalle completo: **[DEPLOY.md](./DEPLOY.md)**
 |----------|----------|-------------------|
 | `SESSION_SECRET` | Firma privada de la cookie de sesión (obligatoria en producción, mínimo 32 caracteres) | Generada por `.\scripts\gestor.ps1 env-init` o cadena aleatoria propia |
 | `NEXT_PUBLIC_SUPABASE_URL` | Dirección del proyecto Supabase (vacía = modo memoria local) | Supabase → Project Settings → API |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Clave pública `anon` de Supabase | Supabase → Project Settings → API |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Clave publicable (legacy; no usa el servidor para leer/escribir datos) | Supabase → Project Settings → API |
+| `SUPABASE_SERVICE_ROLE_KEY` | Clave secreta del servidor (obligatoria si usás Supabase; nunca al navegador ni a Git) | Supabase → Project Settings → Secret keys |
 | `APP_PUBLIC_URL` | URL pública opcional de la app | Vacía en local o URL HTTPS en Vercel |
 | `GESTOR_ALLOW_DEMO_KEYS` | Habilita claves API fijas de muestra solo en pruebas automatizadas (`1` en Playwright; no activar en producción) | Solo suite E2E (`playwright.config.ts`) |
 | `GESTOR_FORCE_MEMORY_DB` | Con `1`, ignora Supabase y usa la base en memoria; también habilita la carga de datos de prueba (nunca en producción). Las pruebas automáticas lo activan para no escribir en la base real. **No configurarla en Vercel.** | Solo suite E2E (`playwright.config.ts`) |

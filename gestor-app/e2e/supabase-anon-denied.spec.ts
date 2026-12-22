@@ -38,6 +38,17 @@ test.describe("Supabase anon access closed (issue #32)", () => {
       );
     }
     expect(sql).toMatch(/revoke\s+usage\s+on\s+schema\s+public\s+from\s+anon/);
+
+    const ordered = files.filter((f) => f.endsWith(".sql")).sort();
+    const revokeIdx = ordered.indexOf(latest);
+    expect(revokeIdx, "revoke migration must be the latest sql file or followed only by safe files").toBeGreaterThanOrEqual(0);
+    const afterRevoke = ordered.slice(revokeIdx + 1);
+    for (const file of afterRevoke) {
+      const body = (await readFile(path.join(migrationsDir, file), "utf8")).toLowerCase();
+      expect(body, `migration ${file} must not grant privileges to anon`).not.toMatch(
+        /grant[\s\S]*?\bto\s+anon\b/,
+      );
+    }
   });
 
   test("UC-ANON-SERVER — production config requires service role, not anon alone", async () => {
