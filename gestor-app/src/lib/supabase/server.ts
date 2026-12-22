@@ -5,25 +5,31 @@ export function isMemoryDbForced(): boolean {
   return process.env.GESTOR_FORCE_MEMORY_DB === "1";
 }
 
+let warnedMissingServiceRole = false;
+
 export function createSupabaseServerClient(): SupabaseClient | null {
   if (isMemoryDbForced()) return null;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
-    process.env.SUPABASE_SERVICE_ROLE_KEY ??
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!url || !key) return null;
+  if (!url) return null;
+  if (!serviceRoleKey) {
+    if (process.env.NODE_ENV === "development" && !warnedMissingServiceRole) {
+      warnedMissingServiceRole = true;
+      console.warn(
+        "[gestor] NEXT_PUBLIC_SUPABASE_URL is set but SUPABASE_SERVICE_ROLE_KEY is missing. " +
+          "The server will not use Supabase until the service role key is configured.",
+      );
+    }
+    return null;
+  }
 
-  return createClient(url, key, {
+  return createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
 
 export function isSupabaseConfigured(): boolean {
   if (isMemoryDbForced()) return false;
-  return Boolean(
-    process.env.NEXT_PUBLIC_SUPABASE_URL &&
-      (process.env.SUPABASE_SERVICE_ROLE_KEY ||
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY),
-  );
+  return Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 }

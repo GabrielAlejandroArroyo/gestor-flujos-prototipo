@@ -16,3 +16,4 @@ Quien entra solo ve lo de su cliente porque el acceso a datos filtra en el servi
 ## Consecuencias
 - El filtro acompaña la cookie actual.
 - Antes de publicar con una base real hay que cerrar esas políticas en un paso aparte.
+- **Actualización (#32):** el acceso directo a la Data API con rol `anon` está revocado (migración `revoke_anon_data_api`); el aislamiento por tenant sigue en la app con `service_role`; las políticas RLS abiertas no son alcanzables por `anon`.

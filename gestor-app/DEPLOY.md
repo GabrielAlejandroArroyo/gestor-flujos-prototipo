@@ -43,14 +43,20 @@ copy .env.example .env
 
 | Variable | Obligatoria en prod | Descripción |
 |----------|-------------------|-------------|
-| `NEXT_PUBLIC_SUPABASE_URL` | Sí | URL del proyecto Supabase |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Sí | Anon key |
-| `SUPABASE_SERVICE_ROLE_KEY` | Recomendada | Escritura segura desde API Routes |
+| `NEXT_PUBLIC_SUPABASE_URL` | Sí (con Supabase) | URL del proyecto Supabase |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Sí (con Supabase) | Publishable key (no da acceso directo a tablas tras migración #32) |
+| `SUPABASE_SERVICE_ROLE_KEY` | **Sí** (con Supabase) | Obligatoria para que la API lea/escriba en Postgres; sin ella la app no usa Supabase |
 | `SESSION_SECRET` | Sí | Firma la cookie de sesión. Mínimo 32 caracteres (`openssl rand -hex 32`). Sin ella, en producción el login responde 503 y toda sesión se rechaza. `env-init` la genera sola en `.env` |
 | `APP_PUBLIC_URL` | Recomendada | URL pública (Docker / Vercel) |
 | `HOST_PORT` | Solo Docker | Puerto en el host (default `3000`) |
 
-Sin Supabase la app arranca pero usa **memoria volátil** (no apto para producción).
+Sin `NEXT_PUBLIC_SUPABASE_URL` **o** sin `SUPABASE_SERVICE_ROLE_KEY`, la app arranca pero usa **memoria volátil** (no apto para producción). Aplicá las migraciones (`db push`) antes del deploy; la migración `revoke_anon_data_api` cierra el acceso directo con la publishable key.
+
+Verificación opcional tras `db push` (requiere URL + publishable key en el entorno):
+
+```powershell
+node scripts/verify-anon-postgrest-denied.mjs
+```
 
 ---
 
