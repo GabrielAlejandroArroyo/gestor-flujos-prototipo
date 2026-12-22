@@ -731,6 +731,7 @@ export function getAppStateSnapshot() {
   return getMemoryState();
 }
 
+/** Memory-only slice; prefer {@link loadClientAppStateSnapshot} for backups when Supabase is configured. */
 export function getClientAppStateSnapshot(clientId: string): MockAppState {
   return sliceAppStateForClient(getMemoryState(), clientId);
 }

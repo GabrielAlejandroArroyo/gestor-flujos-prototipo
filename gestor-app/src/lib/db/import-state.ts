@@ -15,7 +15,7 @@ const IN_BATCH_SIZE = 100;
 
 type QueryResult = { data: unknown; error: { message: string } | null };
 
-async function selectInBatches<T>(
+export async function selectInBatches<T>(
   table: string,
   values: string[],
   query: (batch: string[]) => PromiseLike<QueryResult>,
