@@ -33,13 +33,9 @@
 
 ### Vercel — primera vez (humano)
 
-1. Token en `gestor-app/.env.local`: `VERCEL_TOKEN=…` (no commitear).
-2. Proyecto Vercel con **Root Directory** `gestor-app`.
-3. Variables en Vercel: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `SESSION_SECRET` (≥32 chars). Sin `GESTOR_FORCE_MEMORY_DB` ni `GESTOR_ALLOW_DEMO_KEYS`.
-4. GitHub secrets: `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID` (desde `.vercel/project.json` tras `vercel link`).
-5. Migraciones Supabase aplicadas (`grant_service_role`, `revoke_anon`, etc.).
+Checklist numerado en **[gestor-app/DEPLOY.md §6 Vercel](../gestor-app/DEPLOY.md#6-vercel)** (token → link → env en Vercel → secrets GitHub → Actions).
 
-Comandos locales: `.\scripts\gestor.ps1 vercel` (preview) o `-Production`.
+Plantilla `.env.local`: ver bloque al final de **DEPLOY.md §6**. Migraciones Supabase aplicadas antes del deploy.
 
 ## Próximo paso sugerido
 

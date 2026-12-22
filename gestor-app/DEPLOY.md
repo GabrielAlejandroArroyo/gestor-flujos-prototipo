@@ -146,14 +146,64 @@ Scripts npm:
 
 ## 6. Vercel
 
-1. [New Project](https://vercel.com/new) → repo `gestor-flujos-prototipo`.
-2. **Root Directory:** `gestor-app`.
-3. Variables de entorno: las mismas que `.env.example`. **`SESSION_SECRET` es obligatoria**
-   (mínimo 32 caracteres, generala con `openssl rand -hex 32`); sin ella el login responde 503.
-   No definas `GESTOR_ALLOW_DEMO_KEYS` en Vercel.
-4. Deploy.
+Producción la publica **GitHub Actions** ([`deploy-vercel.yml`](../.github/workflows/deploy-vercel.yml)) con secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`. La integración Git de Vercel está deshabilitada en [`vercel.json`](./vercel.json).
 
-`vercel.json` ya define `installCommand` y `buildCommand`.
+**Root Directory** del proyecto en Vercel: `gestor-app` (si importás desde la web).
+
+### Checklist (primera vez, PowerShell)
+
+1. **Cuenta:** [vercel.com](https://vercel.com) con GitHub, plan Hobby.
+2. **Token:** [vercel.com/account/tokens](https://vercel.com/account/tokens) → crear `github-actions-gestor-app` → pegar en `gestor-app/.env.local` como `VERCEL_TOKEN=` (no commitear, no pegar en chat).
+3. **Enlazar proyecto** (desde `gestor-app/`):
+
+```powershell
+cd gestor-app
+$env:VERCEL_TOKEN = (Get-Content .env.local | Where-Object { $_ -match '^VERCEL_TOKEN=' }) -replace '^VERCEL_TOKEN=',''
+npx vercel@latest project add gestor-flujos-prototipo --token $env:VERCEL_TOKEN
+npx vercel@latest link --yes --project gestor-flujos-prototipo --token $env:VERCEL_TOKEN
+npx vercel@latest git disconnect --yes --token $env:VERCEL_TOKEN
+```
+
+4. **Variables en Vercel** (Settings → Environment Variables → **Production**):
+
+| Variable | Notas |
+|----------|--------|
+| `NEXT_PUBLIC_SUPABASE_URL` | Igual que local |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Publishable / anon (nombre exacto del código) |
+| `SUPABASE_SERVICE_ROLE_KEY` | Secret de Supabase; obligatoria para API |
+| `SESSION_SECRET` | ≥32 caracteres; sin ella login 503 en prod |
+| `APP_PUBLIC_URL` | Tras el 1.er deploy: `https://….vercel.app` |
+
+**No** definas en Vercel: `GESTOR_FORCE_MEMORY_DB`, `GESTOR_ALLOW_DEMO_KEYS`.
+
+Alternativa CLI: `printf` o pipe a `npx vercel env add <NAME> production --token $env:VERCEL_TOKEN`.
+
+5. **Secrets en GitHub** (raíz del repo):
+
+```powershell
+cd ..
+$token = (Get-Content gestor-app\.env.local | Where-Object { $_ -match '^VERCEL_TOKEN=' }) -replace '^VERCEL_TOKEN=',''
+$proj = Get-Content gestor-app\.vercel\project.json | ConvertFrom-Json
+$token | gh secret set VERCEL_TOKEN
+gh secret set VERCEL_ORG_ID --body $proj.orgId
+gh secret set VERCEL_PROJECT_ID --body $proj.projectId
+```
+
+6. **Deploy:** GitHub → Actions → **Deploy Vercel (gestor-app)** → Run workflow. O local: `..\scripts\gestor.ps1 vercel -Production -Force`.
+
+7. **Verificar:** `GET https://<dominio>/api/health` → `supabaseConfigured: true`; login con usuario de `app_users` en Supabase.
+
+### Plantilla `.env.local` (copiar a mano)
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+SUPABASE_SERVICE_ROLE_KEY=
+SESSION_SECRET=
+VERCEL_TOKEN=
+```
+
+`vercel.json` define `installCommand` y `buildCommand`.
 
 ---
 
