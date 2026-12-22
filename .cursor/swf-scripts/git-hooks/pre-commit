@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# SWF Asistente — block commits on default branch and secret files.
+set -u
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+# Prefer installed SWF_ROOT, then kit-relative scripts
+GUARD="${SWF_ROOT:-}/scripts/guard.sh"
+[ -f "$GUARD" ] || GUARD="$(cd "$(dirname "$0")/.." && pwd)/guard.sh"
+[ -f "$GUARD" ] || { echo "SWF: no encuentro guard.sh" >&2; exit 1; }
+
+cwd="$(pwd)"
+# Simulate agent PreToolUse JSON so guard.sh can reuse the same logic
+payload="$(printf '{"cwd":"%s","tool_input":{"command":"git commit"}}' "${cwd//\\/\\\\}")"
+printf '%s' "$payload" | bash "$GUARD"
+exit $?

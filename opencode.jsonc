@@ -1,0 +1,11 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // SWF Asistente — slash commands: .opencode/commands/SWF-*.md (p. ej. /SWF-Construir)
+  "skills": [".opencode/skills"],
+  "permissions": [
+    { "action": "skill", "resource": "*", "effect": "allow" },
+    { "action": "subagent", "resource": "sdd-*", "effect": "allow" },
+    { "action": "subagent", "resource": "jd-*", "effect": "allow" },
+    { "action": "subagent", "resource": "auditor", "effect": "allow" }
+  ]
+}

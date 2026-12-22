@@ -1,6 +1,17 @@
-# Cursor / IDE local (no subir config org; excepción: regla unicode del mock)
+# Cursor / IDE local (kit SWF versionado; resto local)
 .cursor/*
+!.cursor/rules/
+!.cursor/rules/swf-asistente.mdc
 !.cursor/rules/unicode-text-content.mdc
+!.cursor/skills/
+!.cursor/skills/**
+!.cursor/commands/
+!.cursor/commands/**
+!.cursor/hooks/
+!.cursor/hooks/**
+!.cursor/hooks.json
+!.cursor/swf-scripts/
+!.cursor/swf-scripts/**
 
 # Dependencias y secretos
 node_modules/
