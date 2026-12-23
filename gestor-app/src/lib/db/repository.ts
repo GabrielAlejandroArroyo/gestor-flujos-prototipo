@@ -659,10 +659,9 @@ export async function listMasterAudit(limit = 200): Promise<MasterAuditRow[]> {
 
 export async function appendMasterAudit(entry: MasterAuditRow): Promise<void> {
   const sessionClientId = await resolveScopedClientId();
-  const payload: MasterAuditRow = {
-    ...entry,
-    client_id: entry.client_id || sessionClientId || CLIENT_DEFAULT_ID,
-  };
+  const clientId = entry.client_id || sessionClientId;
+  if (!clientId) throw new Error("Missing client scope for audit save");
+  const payload: MasterAuditRow = { ...entry, client_id: clientId };
   if (isSupabaseConfigured()) {
     const client = createSupabaseServerClient();
     if (client) {
@@ -694,13 +693,13 @@ export async function findAppUserByUsername(username: string): Promise<AppUserRo
 }
 
 export async function saveAppUser(row: AppUserRow): Promise<AppUserRow> {
+  if (!row.client_id) throw new Error("Missing client scope for user save");
   const now = new Date().toISOString();
   const { passwordForStorage } = await import("@/lib/auth/password");
   const password = row.password ? await passwordForStorage(row.password) : row.password;
   const payload = {
     ...row,
     password,
-    client_id: row.client_id ?? CLIENT_DEFAULT_ID,
     updated_at: now,
   };
   if (isSupabaseConfigured()) {

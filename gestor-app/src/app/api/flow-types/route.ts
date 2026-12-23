@@ -1,4 +1,3 @@
-import { CLIENT_DEFAULT_ID } from "@/lib/auth/client-ids";
 import { isAuthError, requireSessionAppUser } from "@/lib/auth/client-scope";
 import { createId } from "@/lib/ids";
 import {
@@ -31,7 +30,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       id: createId("flowType"),
       name: body.name?.trim() || "Tipo sin nombre",
       description: body.description?.trim() || null,
-      client_id: auth.client_id ?? CLIENT_DEFAULT_ID,
+      client_id: auth.client_id,
       created_at: now,
       updated_at: now,
     });
@@ -45,7 +44,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       ref_id: row.id,
       label: row.name,
       detail: row.description ?? "",
-      client_id: auth.client_id ?? CLIENT_DEFAULT_ID,
+      client_id: auth.client_id,
       created_at: now,
     });
     return NextResponse.json({ flowType: row }, { status: 201 });
@@ -76,7 +75,7 @@ export async function DELETE(request: Request): Promise<NextResponse> {
         ref_id: id,
         label: existing.name,
         detail: "",
-        client_id: auth.client_id ?? CLIENT_DEFAULT_ID,
+        client_id: auth.client_id,
         created_at: now,
       });
     }
