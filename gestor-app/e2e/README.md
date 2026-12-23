@@ -22,6 +22,7 @@ Desde la raíz del repo:
 
 | Script | Qué hace |
 |--------|----------|
+| `npm run test:sql` | Chequeo de migraciones de dueño (`client_id`) en Postgres en memoria |
 | `npm run test:e2e` | Headless + videos → `public/e2e-replays/` |
 | `npm run test:e2e:headed` | Con ventana |
 | `npm run test:e2e:ui` | UI de Playwright |
