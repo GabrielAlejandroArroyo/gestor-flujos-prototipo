@@ -61,6 +61,19 @@ type EntityPayload = {
   attributes?: Array<{ refEntityId?: string | null }>;
 };
 
+/** Record values are keyed by entity id, and reference attributes store one as their value. */
+function remapRecordValues(values: unknown, idMap: Map<string, string>): Record<string, unknown> {
+  const toClone = (value: unknown): unknown => (typeof value === "string" && idMap.get(value)) || value;
+  return Object.fromEntries(
+    Object.entries((values ?? {}) as Record<string, unknown>).map(([key, group]) => [
+      idMap.get(key) ?? key,
+      typeof group === "object" && group !== null
+        ? Object.fromEntries(Object.entries(group).map(([attr, value]) => [attr, toClone(value)]))
+        : group,
+    ]),
+  );
+}
+
 /** Points the references inside client B's copies at B's own rows instead of the originals. */
 function remapClonedReferences(state: MockAppState, idMap: Map<string, string>): void {
   const toClone = <T extends string | null | undefined>(id: T): T => ((id && idMap.get(id)) || id) as T;
@@ -76,6 +89,13 @@ function remapClonedReferences(state: MockAppState, idMap: Map<string, string>):
     payload.id = entity.id;
     payload.extendsBaseEntityId = toClone(payload.extendsBaseEntityId);
     for (const attr of payload.attributes ?? []) attr.refEntityId = toClone(attr.refEntityId);
+  }
+  for (const record of state.masterRecords) {
+    if (record.client_id !== CLIENT_DEMO_B_ID) continue;
+    record.values = remapRecordValues(record.values, idMap);
+    record.history = ((record.history ?? []) as Array<{ values?: unknown }>).map((entry) =>
+      entry.values ? { ...entry, values: remapRecordValues(entry.values, idMap) } : entry,
+    );
   }
 }
 

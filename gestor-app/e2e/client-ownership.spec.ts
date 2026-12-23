@@ -59,6 +59,14 @@ function findCrossClientRefs(state: MockAppState): string[] {
   for (const rec of state.masterRecords) {
     check(`record ${rec.id} definition`, rec.client_id, rec.definition_id);
     check(`record ${rec.id} lineage`, rec.client_id, rec.lineage_id);
+    const history = (rec.history ?? []) as Array<{ values?: Record<string, unknown> }>;
+    for (const values of [rec.values, ...history.map((h) => h.values)]) {
+      for (const [entityId, attributes] of Object.entries(values ?? {})) {
+        check(`record ${rec.id} values key`, rec.client_id, entityId);
+        if (typeof attributes !== "object" || attributes === null) continue;
+        for (const value of Object.values(attributes)) check(`record ${rec.id} value`, rec.client_id, value);
+      }
+    }
   }
   for (const audit of state.masterAudit) {
     check(`audit ${audit.id} user`, audit.client_id, audit.user_id);
