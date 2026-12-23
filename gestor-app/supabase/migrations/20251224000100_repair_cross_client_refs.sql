@@ -71,7 +71,7 @@ from public.app_users u
 where u.id = a.user_id and u.client_id <> a.client_id;
 
 -- 5. Entity payloads: a copy still names the original's id. Each old id maps to the client's
--- oldest entity carrying it. References go first: the map is built from the old payload ids.
+-- oldest entity carrying it. The map is built from the old payload ids, so they are rewritten last.
 create temporary table entity_id_map as
 select distinct on (e.client_id, e.payload ->> 'id')
   e.client_id, e.payload ->> 'id' as old_id, e.id as new_id
@@ -83,6 +83,68 @@ where e.payload ->> 'id' is not null
   )
 order by e.client_id, e.payload ->> 'id', e.created_at, e.id;
 
+-- 6. Record values are keyed by entity id. The old payload ids are the only link to the right
+-- entity, so this must run before they are rewritten. A key maps to the entity listed in the
+-- record's definition, which is not always the oldest copy.
+create temporary table record_key_map as
+select e.client_id, d.id as definition_id, e.payload ->> 'id' as old_id, min(e.id) as new_id
+from public.master_definitions d
+cross join lateral jsonb_array_elements_text(
+  case when jsonb_typeof(d.entity_ids) = 'array' then d.entity_ids else '[]'::jsonb end
+) as listed(entity_id)
+join public.entities e on e.id = listed.entity_id and e.client_id = d.client_id
+where e.payload ->> 'id' <> e.id
+  and not exists (
+    select 1 from public.entities own
+    where own.client_id = e.client_id and own.id = e.payload ->> 'id'
+  )
+group by e.client_id, d.id, e.payload ->> 'id';
+
+-- Renames the entity keys, and repoints reference values the same way as the attribute's
+-- refEntityId below. A key is left alone when the new one is already taken.
+create function pg_temp.remap_record_values(vals jsonb, owner_id text, def_id text)
+returns jsonb language sql stable as $$
+  select case when jsonb_typeof(vals) <> 'object' then vals else (
+    select coalesce(jsonb_object_agg(
+      coalesce(k.new_id, g.key),
+      case when jsonb_typeof(g.value) <> 'object' then g.value else (
+        select coalesce(jsonb_object_agg(a.key, coalesce(to_jsonb(m.new_id), a.value)), '{}'::jsonb)
+        from jsonb_each(g.value) a
+        left join entity_id_map m on m.client_id = owner_id and to_jsonb(m.old_id) = a.value
+      ) end
+    ), '{}'::jsonb)
+    from jsonb_each(vals) g
+    left join record_key_map k
+      on k.client_id = owner_id and k.definition_id = def_id and k.old_id = g.key and not vals ? k.new_id
+  ) end
+$$;
+
+update public.master_records r
+set values = pg_temp.remap_record_values(r.values, r.client_id, r.definition_id)
+where r.values is distinct from pg_temp.remap_record_values(r.values, r.client_id, r.definition_id);
+
+with remapped as (
+  select r.id, jsonb_agg(
+    case when h.entry ? 'values'
+    then jsonb_set(h.entry, '{values}', pg_temp.remap_record_values(h.entry -> 'values', r.client_id, r.definition_id))
+    else h.entry end
+    order by h.position
+  ) as history
+  from public.master_records r
+  cross join lateral jsonb_array_elements(
+    case when jsonb_typeof(r.history) = 'array' then r.history else '[]'::jsonb end
+  ) with ordinality as h(entry, position)
+  group by r.id
+)
+update public.master_records r
+set history = remapped.history
+from remapped
+where r.id = remapped.id and r.history is distinct from remapped.history;
+
+drop function pg_temp.remap_record_values(jsonb, text, text);
+drop table record_key_map;
+
+-- 7. Entity payload references, then the payload id itself.
 update public.entities e
 set payload = jsonb_set(e.payload, '{extendsBaseEntityId}', to_jsonb(m.new_id))
 from entity_id_map m
