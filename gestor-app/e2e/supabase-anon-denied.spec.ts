@@ -4,19 +4,7 @@ import { expect, test } from "@playwright/test";
 import { createSupabaseServerClient, isSupabaseConfigured } from "../src/lib/supabase/server";
 import { withEnv } from "./with-env";
 
-/** Must match tables revoked in the newest *_revoke_anon*.sql migration. */
-export const ANON_REVOKED_TABLES = [
-  "clients",
-  "flows",
-  "instances",
-  "flow_types",
-  "entities",
-  "master_definitions",
-  "master_records",
-  "master_audit",
-  "app_users",
-  "client_api_keys",
-] as const;
+import { SUPABASE_DATA_TABLES as ANON_REVOKED_TABLES } from "./supabase-data-tables";
 
 const FAKE_URL = "https://example.supabase.co";
 const FAKE_ANON = "fake-anon-key";

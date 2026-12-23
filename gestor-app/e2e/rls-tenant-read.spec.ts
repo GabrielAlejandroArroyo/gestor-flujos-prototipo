@@ -1,9 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { ANON_REVOKED_TABLES } from "./supabase-anon-denied.spec";
-
-const TENANT_TABLES = ANON_REVOKED_TABLES;
+import { SUPABASE_DATA_TABLES as TENANT_TABLES } from "./supabase-data-tables";
 
 test.describe("RLS tenant read (issue #49)", () => {
   test("UC-RLS-READ-MIGRATION — tenant SELECT policies and no open read-all policies", async () => {
