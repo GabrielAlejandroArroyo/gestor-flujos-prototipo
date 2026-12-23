@@ -2,13 +2,16 @@
 
 import { NODE_KINDS, type FlowDefinition, type FlowNode } from "@/lib/engine/flow-types";
 import { isFlowEditable } from "@/lib/flow-lifecycle";
+import { addFlowTransition, DesignerConnectError } from "@/lib/designer/add-flow-transition";
 import {
   Background,
   Controls,
   MiniMap,
   ReactFlow,
+  type Connection,
   type Edge,
   type Node,
+  type OnConnect,
   type OnNodeDrag,
   useEdgesState,
   useNodesState,
@@ -19,6 +22,7 @@ import { useCallback, useEffect, useMemo } from "react";
 interface DesignerFlowCanvasProps {
   flow: FlowDefinition;
   onFlowChange?: (flow: FlowDefinition) => void;
+  onDesignerError?: (message: string) => void;
   busy?: boolean;
 }
 
@@ -51,6 +55,7 @@ function buildGraph(flow: FlowDefinition, locked: boolean): { nodes: Node[]; edg
 export default function DesignerFlowCanvas({
   flow,
   onFlowChange,
+  onDesignerError,
   busy = false,
 }: DesignerFlowCanvasProps): React.ReactElement {
   const readOnly = !isFlowEditable(flow);
@@ -76,6 +81,35 @@ export default function DesignerFlowCanvas({
     [flow, locked, onFlowChange],
   );
 
+  const onConnect: OnConnect = useCallback(
+    (connection: Connection) => {
+      if (!onFlowChange || locked) return;
+      const { source, target } = connection;
+      if (!source || !target) return;
+      try {
+        const next = addFlowTransition(flow, source, target, {
+          condition: connection.sourceHandle,
+        });
+        onFlowChange(next);
+      } catch (e: unknown) {
+        if (e instanceof DesignerConnectError) onDesignerError?.(e.message);
+      }
+    },
+    [flow, locked, onFlowChange, onDesignerError],
+  );
+
+  const onEdgesDelete = useCallback(
+    (deleted: Edge[]) => {
+      if (!onFlowChange || locked || deleted.length === 0) return;
+      const ids = new Set(deleted.map((e) => e.id));
+      onFlowChange({
+        ...flow,
+        transitions: (flow.transitions ?? []).filter((t) => !ids.has(t.id)),
+      });
+    },
+    [flow, locked, onFlowChange],
+  );
+
   return (
     <div className="designer-canvas" style={{ width: "100%", height: "min(70vh, 720px)" }}>
       {readOnly ? (
@@ -91,10 +125,14 @@ export default function DesignerFlowCanvas({
         onNodesChange={onNodesChange}
         onEdgesChange={onEdgesChange}
         onNodeDragStop={onNodeDragStop}
+        onConnect={onConnect}
+        onEdgesDelete={onEdgesDelete}
         fitView
         nodesDraggable={!locked}
-        nodesConnectable={false}
-        elementsSelectable
+        nodesConnectable={!locked}
+        edgesReconnectable={!locked}
+        elementsSelectable={!locked}
+        deleteKeyCode={locked ? null : "Backspace"}
         proOptions={{ hideAttribution: true }}
       >
         <Background gap={16} color="var(--border)" />
