@@ -1,6 +1,7 @@
 "use client";
 
 import DesignerFlowCanvas from "@/components/flows/DesignerFlowCanvas";
+import DesignerNodePalette from "@/components/flows/DesignerNodePalette";
 import type { MockFlowDefinition } from "@/lib/db/flow-mapper";
 import { flowStatusLabel } from "@/lib/flow-lifecycle";
 import Link from "next/link";
@@ -198,6 +199,14 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
             </>
           ) : null}
         </p>
+      ) : null}
+      {editable ? (
+        <DesignerNodePalette
+          flow={flow}
+          disabled={busy}
+          onError={(message) => setError(message)}
+          onFlowChange={(updated) => setFlow(updated as MockFlowDefinition)}
+        />
       ) : null}
       <DesignerFlowCanvas
         flow={flow}
