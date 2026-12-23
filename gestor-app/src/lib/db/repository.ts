@@ -708,8 +708,11 @@ export async function findAppUserByUsername(username: string): Promise<AppUserRo
 
 export async function saveAppUser(row: AppUserRow): Promise<AppUserRow> {
   const now = new Date().toISOString();
+  const { passwordForStorage } = await import("@/lib/auth/password");
+  const password = row.password ? await passwordForStorage(row.password) : row.password;
   const payload = {
     ...row,
+    password,
     client_id: row.client_id ?? CLIENT_DEFAULT_ID,
     updated_at: now,
   };

@@ -1,6 +1,7 @@
 import { cookies, headers } from "next/headers";
 import type { AppUserRow } from "@/lib/supabase/types";
-import { findAppUserById, findAppUserByUsername } from "@/lib/db/repository";
+import { findAppUserById, findAppUserByUsername, saveAppUser } from "@/lib/db/repository";
+import { isPasswordHash, passwordForStorage, verifyPassword } from "@/lib/auth/password";
 import { openSessionCookieValue, sealSessionCookieValue } from "@/lib/auth/session-cookie";
 
 const COOKIE_NAME = "gestor_mock_session";
@@ -21,8 +22,11 @@ export async function loginWithPassword(
   if (!user || !user.active || !user.login_allowed) {
     return { error: "Usuario o contraseña incorrectos." };
   }
-  if (user.password !== password) {
+  if (!(await verifyPassword(password, user.password))) {
     return { error: "Usuario o contraseña incorrectos." };
+  }
+  if (!isPasswordHash(user.password)) {
+    await saveAppUser({ ...user, password: await passwordForStorage(password) });
   }
   return {
     user: {

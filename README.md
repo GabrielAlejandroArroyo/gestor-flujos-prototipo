@@ -1,20 +1,28 @@
-# Gestor de flujos — prototipo (mock)
+# Gestor de flujos — prototipo
 
-Repositorio **personal privado**. La app usable está en [`prototipo/`](prototipo/).
+Repositorio **personal privado**. Hay **dos superficies** en el mismo repo:
 
-| Qué | Dónde |
-|-----|--------|
+| Superficie | Qué es | Dónde |
+|------------|--------|--------|
+| **App productiva (Next.js + Supabase)** | Login, datos en servidor, backups, API | [`gestor-app/`](gestor-app/) |
+| **Mock HTML (referencia / Pages)** | Diseñador BPMN en el navegador, `localStorage` | [`prototipo/`](prototipo/) |
+
+| Mock | Enlace |
+|------|--------|
 | Mock HTML vigente | [`prototipo/index.html`](prototipo/index.html) |
-| Documentación | [`prototipo/documentacion.md`](prototipo/documentacion.md) |
+| Documentación del mock | [`prototipo/documentacion.md`](prototipo/documentacion.md) |
 | Bitácora | [`prototipo/bitacora.md`](prototipo/bitacora.md) |
 | Snapshots congelados | [`prototipo/versiones/`](prototipo/versiones/) |
-| Regenerar JS | [`prototipo/build-mock.ps1`](prototipo/build-mock.ps1) |
+
+**Escala:** plataforma (varios clientes en una instalación).  
+**Deploy:** app en [Vercel](https://gestor-flujos-prototipo.vercel.app) (`gestor-app/DEPLOY.md`); mock en GitHub Pages abajo.
 
 ## Despliegue (tu GitHub, no Accusys)
 
 | | |
 |--|--|
-| **App** | https://gabrielalejandroarroyo.github.io/gestor-flujos-prototipo/ |
+| **Gestor-app (producción)** | https://gestor-flujos-prototipo.vercel.app |
+| **Mock (GitHub Pages)** | https://gabrielalejandroarroyo.github.io/gestor-flujos-prototipo/ |
 | **Repo** | https://github.com/GabrielAlejandroArroyo/gestor-flujos-prototipo |
 
 Instrucciones completas solo para vos: **[DESPLIEGUE.md](DESPLIEGUE.md)**.
@@ -37,8 +45,8 @@ Tras publicar: esperá el workflow **Deploy GitHub Pages** en verde (~20 s) y re
 
 ## Alcance
 
-- **Incluido:** diseñador BPMN, estudio Pantalla/Automatización, gestión, reporte, contratos e integraciones mock.
-- **Fuera de alcance hasta nuevo pedido:** Next.js, Supabase en este repo, backend productivo.
+- **gestor-app:** motor de flujos, multi-cliente, sesión propia, respaldos JSON, API interna y claves por cliente (ver [`gestor-app/README.md`](gestor-app/README.md)).
+- **prototipo:** diseñador BPMN, estudio Pantalla/Automatización, gestión, reporte e integraciones mock en el navegador.
 
 ## Regla platino
 
