@@ -32,6 +32,7 @@ export interface FlowRow {
 export interface InstanceRow {
   id: string;
   flow_id: string;
+  client_id: string;
   status: InstanceStatus;
   current_node_id: string | null;
   input_values: Record<string, unknown>;
@@ -131,7 +132,7 @@ export interface Database {
     Tables: {
       clients: { Row: ClientRow; Insert: Partial<ClientRow> & Pick<ClientRow, "id" | "name" | "slug">; Update: Partial<ClientRow> };
       flows: { Row: FlowRow; Insert: Partial<FlowRow> & Pick<FlowRow, "id" | "name" | "type" | "status" | "definition" | "client_id">; Update: Partial<FlowRow> };
-      instances: { Row: InstanceRow; Insert: Partial<InstanceRow> & Pick<InstanceRow, "id" | "flow_id" | "status" | "flow_snapshot">; Update: Partial<InstanceRow> };
+      instances: { Row: InstanceRow; Insert: Partial<InstanceRow> & Pick<InstanceRow, "id" | "flow_id" | "client_id" | "status" | "flow_snapshot">; Update: Partial<InstanceRow> };
       flow_types: { Row: FlowTypeRow; Insert: Partial<FlowTypeRow> & Pick<FlowTypeRow, "id" | "name" | "client_id">; Update: Partial<FlowTypeRow> };
       entities: { Row: EntityRow; Insert: Partial<EntityRow> & Pick<EntityRow, "id" | "payload" | "client_id">; Update: Partial<EntityRow> };
       master_definitions: { Row: MasterDefinitionRow; Insert: Partial<MasterDefinitionRow> & Pick<MasterDefinitionRow, "id" | "name" | "client_id">; Update: Partial<MasterDefinitionRow> };

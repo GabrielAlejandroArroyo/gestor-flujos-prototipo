@@ -311,7 +311,7 @@ test.describe("Import security (#31)", () => {
         { id: "flow_b", client_id: "client_demo_b" },
         { id: "flow_b2", client_id: "client_demo_b" },
       ],
-      instances: [{ id: "inst_b", flow_id: "flow_b" }],
+      instances: [{ id: "inst_b", flow_id: "flow_b", client_id: "client_demo_b" }],
       app_users: [{ id: "user_b", client_id: "client_demo_b", username: "tenant_b" }],
       client_api_keys: [{ id: "key_b", client_id: "client_demo_b", token: "gf_token_b" }],
     });
@@ -383,6 +383,7 @@ test.describe("Import security (#31)", () => {
       expect(fake.upserts.map((u) => u.table).sort()).toEqual(["app_users", "client_api_keys", "flows", "instances"]);
       const rowsOf = (table: string) => fake.upserts.find((u) => u.table === table)?.rows ?? [];
       expect(rowsOf("flows")).toHaveLength(121);
+      expect(rowsOf("instances").map((r) => [r.id, r.client_id])).toEqual([["inst_own", CLIENT_A]]);
       expect(rowsOf("client_api_keys").map((r) => [r.id, r.token])).toEqual([["key_own", privateToken]]);
       const userRows = rowsOf("app_users");
       expect(userRows).toHaveLength(1);

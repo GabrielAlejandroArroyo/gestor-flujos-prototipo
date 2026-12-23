@@ -60,7 +60,12 @@ function resolveDbClient(dbOverride: DbClient | null | undefined): DbClient | nu
 }
 
 /** Upserts every table except `clients`. */
-async function upsertStateRows(client: DbClient, state: MockAppState, now: string): Promise<void> {
+async function upsertStateRows(
+  client: DbClient,
+  state: MockAppState,
+  now: string,
+  instanceClientId: (flowId: string) => string | undefined,
+): Promise<void> {
   await upsertTable(
     client,
     "flow_types",
@@ -103,7 +108,9 @@ async function upsertStateRows(client: DbClient, state: MockAppState, now: strin
   await upsertTable(client, "flows", flowRows);
 
   const instanceRows = state.instances.map((inst) => {
-    const row = instanceToRow(inst, inst.flowId);
+    const clientId = instanceClientId(inst.flowId);
+    if (!clientId) throw new Error(`Missing client_id for instance ${inst.id}`);
+    const row = instanceToRow(inst, inst.flowId, clientId);
     return { ...row, created_at: now, updated_at: now };
   });
   await upsertTable(client, "instances", instanceRows);
@@ -125,7 +132,7 @@ export async function importAppState(state: MockAppState): Promise<void> {
     "clients",
     state.clients.map((r) => ({ ...r, updated_at: now })),
   );
-  await upsertStateRows(client, state, now);
+  await upsertStateRows(client, state, now, (flowId) => state.flowClientById[flowId]);
   replaceMemoryState(state);
 }
 
@@ -137,7 +144,8 @@ type OwnedTable =
   | "master_records"
   | "master_audit"
   | "app_users"
-  | "client_api_keys";
+  | "client_api_keys"
+  | "instances";
 
 export type OwnershipConflict = { table: string; id: string };
 
@@ -154,6 +162,9 @@ function memoryRows(table: OwnedTable): Array<{ id: string; client_id: string | 
   if (table === "flows") {
     return state.flows.map((f) => ({ id: f.id, client_id: state.flowClientById[f.id] ?? null }));
   }
+  if (table === "instances") {
+    return state.instances.map((i) => ({ id: i.id, client_id: state.flowClientById[i.flowId] ?? null }));
+  }
   const byTable = {
     flow_types: state.flowTypes,
     entities: state.entities,
@@ -162,7 +173,7 @@ function memoryRows(table: OwnedTable): Array<{ id: string; client_id: string | 
     master_audit: state.masterAudit,
     app_users: state.appUsers,
     client_api_keys: state.apiKeys ?? [],
-  } satisfies Record<Exclude<OwnedTable, "flows">, Array<{ id: string; client_id: string }>>;
+  } satisfies Record<Exclude<OwnedTable, "flows" | "instances">, Array<{ id: string; client_id: string }>>;
   return byTable[table].map((r) => ({ id: r.id, client_id: r.client_id ?? null }));
 }
 
@@ -177,24 +188,6 @@ async function ownersById(client: DbClient | null, table: OwnedTable, ids: strin
     client.from(table).select("id, client_id").in("id", batch),
   );
   return new Map(rows.map((r) => [r.id, r.client_id ?? null]));
-}
-
-async function instanceOwners(client: DbClient | null, ids: string[]): Promise<Owners> {
-  const wanted = unique(ids);
-  if (wanted.length === 0) return new Map();
-  let links: Array<{ id: string; flow_id: string }>;
-  if (!client) {
-    const set = new Set(wanted);
-    links = getMemoryState()
-      .instances.filter((i) => set.has(i.id))
-      .map((i) => ({ id: i.id, flow_id: i.flowId }));
-  } else {
-    links = await selectInBatches<{ id: string; flow_id: string }>("instances", wanted, (batch) =>
-      client.from("instances").select("id, flow_id").in("id", batch),
-    );
-  }
-  const flowOwners = await ownersById(client, "flows", links.map((l) => l.flow_id));
-  return new Map(links.map((l) => [l.id, flowOwners.get(l.flow_id) ?? null]));
 }
 
 async function ownersByUniqueKey(
@@ -245,15 +238,11 @@ export async function findForeignOwnership(
     ["master_audit", state.masterAudit.map((r) => r.id)],
     ["app_users", state.appUsers.map((r) => r.id)],
     ["client_api_keys", (state.apiKeys ?? []).map((r) => r.id)],
+    ["instances", state.instances.map((i) => i.id)],
   ];
   for (const [table, ids] of idsByTable) {
     const owners = await ownersById(client, table, ids);
     for (const id of unique(ids)) if (isForeign(owners, id)) conflicts.push({ table, id });
-  }
-
-  const instOwners = await instanceOwners(client, state.instances.map((i) => i.id));
-  for (const id of unique(state.instances.map((i) => i.id))) {
-    if (isForeign(instOwners, id)) conflicts.push({ table: "instances", id });
   }
 
   const incomingFlowIds = new Set(state.flows.map((f) => f.id));
@@ -399,7 +388,8 @@ export async function importClientAppState(
     }),
   };
 
-  if (client) await upsertStateRows(client, slice, new Date().toISOString());
+  // Parent flows are already verified as the client's, including ones outside this backup.
+  if (client) await upsertStateRows(client, slice, new Date().toISOString(), () => clientId);
 
   replaceMemoryState(upsertClientAppState(getMemoryState(), slice, clientId));
   return {

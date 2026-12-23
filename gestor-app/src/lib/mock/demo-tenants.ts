@@ -55,6 +55,70 @@ function remapIds<T extends string>(
   return ids.map((id) => (idMap.get(id) ?? id) as T);
 }
 
+type EntityPayload = {
+  id?: string;
+  extendsBaseEntityId?: string | null;
+  attributes?: Array<{ refEntityId?: string | null }>;
+};
+
+/** Record values are keyed by entity id, and reference attributes store one as their value. */
+function remapRecordValues(values: unknown, idMap: Map<string, string>): Record<string, unknown> {
+  const toClone = (value: unknown): unknown => (typeof value === "string" && idMap.get(value)) || value;
+  return Object.fromEntries(
+    Object.entries((values ?? {}) as Record<string, unknown>).map(([key, group]) => [
+      idMap.get(key) ?? key,
+      typeof group === "object" && group !== null
+        ? Object.fromEntries(Object.entries(group).map(([attr, value]) => [attr, toClone(value)]))
+        : group,
+    ]),
+  );
+}
+
+/** Points the references inside client B's copies at B's own rows instead of the originals. */
+function remapClonedReferences(state: MockAppState, idMap: Map<string, string>): void {
+  const toClone = <T extends string | null | undefined>(id: T): T => ((id && idMap.get(id)) || id) as T;
+
+  for (const flow of state.flows) {
+    if (state.flowClientById[flow.id] !== CLIENT_DEMO_B_ID) continue;
+    flow.flowTypeId = toClone(flow.flowTypeId);
+    flow.supersedesFlowId = toClone(flow.supersedesFlowId);
+  }
+  for (const entity of state.entities) {
+    if (entity.client_id !== CLIENT_DEMO_B_ID) continue;
+    const payload = entity.payload as EntityPayload;
+    payload.id = entity.id;
+    payload.extendsBaseEntityId = toClone(payload.extendsBaseEntityId);
+    for (const attr of payload.attributes ?? []) attr.refEntityId = toClone(attr.refEntityId);
+  }
+  for (const record of state.masterRecords) {
+    if (record.client_id !== CLIENT_DEMO_B_ID) continue;
+    record.values = remapRecordValues(record.values, idMap);
+    record.history = ((record.history ?? []) as Array<{ values?: unknown }>).map((entry) =>
+      entry.values ? { ...entry, values: remapRecordValues(entry.values, idMap) } : entry,
+    );
+  }
+}
+
+/** An audit row keeps its author id only when that user belongs to the same client. */
+function clearForeignAuditAuthors(state: MockAppState): void {
+  const userClients = new Map(state.appUsers.map((u) => [u.id, u.client_id]));
+  for (const audit of state.masterAudit) {
+    const authorClient = audit.user_id ? userClients.get(audit.user_id) : undefined;
+    if (authorClient && authorClient !== audit.client_id) audit.user_id = null;
+  }
+}
+
+/** Gives copies of the same version chain one shared lineage: the id of its first copy. */
+function createLineageCloner(): (lineageId: string, newId: string) => string {
+  const lineages = new Map<string, string>();
+  return (lineageId, newId) => {
+    const existing = lineages.get(lineageId);
+    if (existing) return existing;
+    lineages.set(lineageId, newId);
+    return newId;
+  };
+}
+
 /**
  * Splits the shared testing bootstrap into two demo tenants without editing prototipo files.
  */
@@ -97,14 +161,15 @@ export function assignDemoTenants(state: MockAppState): MockAppState {
   for (const rec of state.masterRecords) rec.client_id = CLIENT_DEMO_A_ID;
   for (const audit of state.masterAudit) audit.client_id = CLIENT_DEMO_A_ID;
 
-  const cloneSuffix = "_tenant_b";
+  const flowLineage = createLineageCloner();
+  const recordLineage = createLineageCloner();
   const cloneFlow = (flow: MockFlowDefinition): MockFlowDefinition => {
     const newId = createId("flow");
     idMap.set(flow.id, newId);
     const cloned: MockFlowDefinition = {
       ...structuredClone(flow),
       id: newId,
-      lineageId: newId,
+      lineageId: flowLineage(flow.lineageId ?? flow.id, newId),
       name: `${flow.name} (B)`,
     };
     state.flows.push(cloned);
@@ -142,6 +207,7 @@ export function assignDemoTenants(state: MockAppState): MockAppState {
     ...row,
     id: newId,
     definition_id: idMap.get(row.definition_id) ?? row.definition_id,
+    lineage_id: recordLineage(row.lineage_id ?? row.id, newId),
     updated_at: ts,
   }));
   cloneSimple(state.masterAudit, (row, newId) => ({
@@ -151,6 +217,8 @@ export function assignDemoTenants(state: MockAppState): MockAppState {
     created_at: ts,
   }));
 
+  remapClonedReferences(state, idMap);
+  clearForeignAuditAuthors(state);
   return state;
 }
 
