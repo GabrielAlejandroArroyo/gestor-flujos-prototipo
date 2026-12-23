@@ -211,6 +211,7 @@ export default function DesignerClient({ flowId }: { flowId: string }): React.Re
       <DesignerFlowCanvas
         flow={flow}
         busy={busy}
+        onDesignerError={(message) => setError(message)}
         onFlowChange={(updated) => {
           setFlow(updated as MockFlowDefinition);
         }}
