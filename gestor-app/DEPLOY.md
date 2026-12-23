@@ -47,6 +47,7 @@ copy .env.example .env
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Sí (con Supabase) | Publishable key (no da acceso directo a tablas tras migración #32) |
 | `SUPABASE_SERVICE_ROLE_KEY` | **Sí** (con Supabase) | Obligatoria para que la API lea/escriba en Postgres; sin ella la app no usa Supabase |
 | `SESSION_SECRET` | Sí | Firma la cookie de sesión. Mínimo 32 caracteres (`openssl rand -hex 32`). Sin ella, en producción el login responde 503 y toda sesión se rechaza. `env-init` la genera sola en `.env` |
+| (login) | — | Tras desplegar hashes de contraseña (#46), cada usuario existente se rehashea en el primer login exitoso. El login limita intentos fallidos por IP+usuario (429). |
 | `APP_PUBLIC_URL` | Recomendada | URL pública (Docker / Vercel) |
 | `HOST_PORT` | Solo Docker | Puerto en el host (default `3000`) |
 

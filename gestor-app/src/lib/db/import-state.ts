@@ -6,7 +6,9 @@ import { flowToRow } from "./flow-mapper";
 import { instanceToRow } from "./instance-mapper";
 import { upsertClientAppState } from "./client-state";
 import { withoutDisabledDemoKeys } from "@/lib/auth/demo-api-keys";
+import { passwordForStorage } from "@/lib/auth/password";
 import { MASKED_TOKEN } from "@/lib/mock/bootstrap";
+import type { AppUserRow } from "@/lib/supabase/types";
 
 export type DbClient = NonNullable<ReturnType<typeof createSupabaseServerClient>>;
 
@@ -37,6 +39,16 @@ async function upsertTable(
   if (rows.length === 0) return;
   const { error } = await client.from(table).upsert(rows, { onConflict: "id" });
   if (error) throw new Error(`${table}: ${error.message}`);
+}
+
+async function mapAppUsersForStorage(users: AppUserRow[], updatedAt: string): Promise<AppUserRow[]> {
+  return Promise.all(
+    users.map(async (r) => ({
+      ...r,
+      password: r.password ? await passwordForStorage(r.password) : r.password,
+      updated_at: updatedAt,
+    })),
+  );
 }
 
 function getDbClient(): DbClient | null {
@@ -74,11 +86,8 @@ async function upsertStateRows(client: DbClient, state: MockAppState, now: strin
     "master_audit",
     state.masterAudit.map((r) => ({ ...r, created_at: r.created_at ?? now })),
   );
-  await upsertTable(
-    client,
-    "app_users",
-    state.appUsers.map((r) => ({ ...r, updated_at: now })),
-  );
+  const appUserRows = await mapAppUsersForStorage(state.appUsers, now);
+  await upsertTable(client, "app_users", appUserRows as unknown as Record<string, unknown>[]);
   await upsertTable(
     client,
     "client_api_keys",

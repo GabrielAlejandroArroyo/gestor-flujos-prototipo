@@ -100,6 +100,25 @@ test.describe("Supabase anon access closed (issue #32)", () => {
 
 const liveSupabase = process.env.SWF_E2E_LIVE_SUPABASE === "1";
 
+test.describe("Supabase authenticated access closed (issue #46)", () => {
+  test("UC-AUTH-MIGRATION — revoke migration covers all data tables and schema usage", async () => {
+    const migrationsDir = path.join(process.cwd(), "supabase", "migrations");
+    const files = await readdir(migrationsDir);
+    const revokeFiles = files.filter((f) => /_revoke_authenticated.*\.sql$/i.test(f)).sort();
+    expect(revokeFiles.length, "expected *_revoke_authenticated*.sql migration").toBeGreaterThan(0);
+
+    const latest = revokeFiles[revokeFiles.length - 1]!;
+    const sql = (await readFile(path.join(migrationsDir, latest), "utf8")).toLowerCase();
+
+    for (const table of ANON_REVOKED_TABLES) {
+      expect(sql).toMatch(
+        new RegExp(`revoke\\s+all\\s+on\\s+table\\s+public\\.${table}\\s+from\\s+authenticated`),
+      );
+    }
+    expect(sql).toMatch(/revoke\s+usage\s+on\s+schema\s+public\s+from\s+authenticated/);
+  });
+});
+
 test.describe("UC-ANON-LIVE — PostgREST denies anon (optional)", () => {
   test.skip(!liveSupabase, "Set SWF_E2E_LIVE_SUPABASE=1 with URL and publishable key in env");
 

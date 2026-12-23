@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
+import { isPasswordHash, verifyPassword } from "../src/lib/auth/password";
 import { POST as importPost } from "../src/app/api/data/import/route";
 import { isTestBootstrapEnabled } from "../src/lib/auth/test-bootstrap";
 import { stampClient } from "../src/lib/db/client-state";
@@ -383,7 +384,11 @@ test.describe("Import security (#31)", () => {
       const rowsOf = (table: string) => fake.upserts.find((u) => u.table === table)?.rows ?? [];
       expect(rowsOf("flows")).toHaveLength(121);
       expect(rowsOf("client_api_keys").map((r) => [r.id, r.token])).toEqual([["key_own", privateToken]]);
-      expect(rowsOf("app_users").map((r) => [r.id, r.password])).toEqual([["user_own", "secreta"]]);
+      const userRows = rowsOf("app_users");
+      expect(userRows).toHaveLength(1);
+      expect(userRows[0].id).toBe("user_own");
+      expect(isPasswordHash(String(userRows[0].password))).toBe(true);
+      expect(await verifyPassword("secreta", String(userRows[0].password))).toBe(true);
       expect(result.imported.flows).toHaveLength(121);
       expect(result.dropped).toEqual({ apiKeys: 1, appUsers: 0 });
     });

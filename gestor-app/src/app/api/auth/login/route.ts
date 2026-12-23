@@ -1,3 +1,10 @@
+import {
+  clearLoginFailures,
+  getClientIpFromRequest,
+  isLoginRateLimitEnabled,
+  isLoginRateLimited,
+  recordFailedLogin,
+} from "@/lib/auth/login-rate-limit";
 import { loginWithPassword, setSessionCookie } from "@/lib/auth/session";
 import { isSessionSecretReady, SESSION_SECRET_MIN_LENGTH } from "@/lib/auth/session-cookie";
 import { NextResponse } from "next/server";
@@ -15,10 +22,21 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
   try {
     const body = (await request.json()) as { username?: string; password?: string };
-    const result = await loginWithPassword(body.username ?? "", body.password ?? "");
+    const username = body.username ?? "";
+    const password = body.password ?? "";
+    const clientIp = getClientIpFromRequest(request);
+    if (isLoginRateLimitEnabled() && isLoginRateLimited(clientIp, username)) {
+      return NextResponse.json(
+        { error: "Demasiados intentos. Probá de nuevo en unos minutos." },
+        { status: 429 },
+      );
+    }
+    const result = await loginWithPassword(username, password);
     if (result.error || !result.user) {
+      if (isLoginRateLimitEnabled()) recordFailedLogin(clientIp, username);
       return NextResponse.json({ error: result.error ?? "Login fallido" }, { status: 401 });
     }
+    if (isLoginRateLimitEnabled()) clearLoginFailures(clientIp, username);
     await setSessionCookie(result.user);
     return NextResponse.json({ user: result.user });
   } catch (err) {
