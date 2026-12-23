@@ -69,3 +69,45 @@ update public.master_audit a
 set user_id = null
 from public.app_users u
 where u.id = a.user_id and u.client_id <> a.client_id;
+
+-- 5. Entity payloads: a copy still names the original's id. Each old id maps to the client's
+-- oldest entity carrying it. References go first: the map is built from the old payload ids.
+create temporary table entity_id_map as
+select distinct on (e.client_id, e.payload ->> 'id')
+  e.client_id, e.payload ->> 'id' as old_id, e.id as new_id
+from public.entities e
+where e.payload ->> 'id' is not null
+  and not exists (
+    select 1 from public.entities own
+    where own.client_id = e.client_id and own.id = e.payload ->> 'id'
+  )
+order by e.client_id, e.payload ->> 'id', e.created_at, e.id;
+
+update public.entities e
+set payload = jsonb_set(e.payload, '{extendsBaseEntityId}', to_jsonb(m.new_id))
+from entity_id_map m
+where m.client_id = e.client_id and m.old_id = e.payload ->> 'extendsBaseEntityId';
+
+update public.entities e
+set payload = jsonb_set(e.payload, '{attributes}', (
+  select jsonb_agg(
+    case when m.new_id is null then a.attr
+    else jsonb_set(a.attr, '{refEntityId}', to_jsonb(m.new_id)) end
+    order by a.position
+  )
+  from jsonb_array_elements(e.payload -> 'attributes') with ordinality as a(attr, position)
+  left join entity_id_map m on m.client_id = e.client_id and m.old_id = a.attr ->> 'refEntityId'
+))
+where exists (
+  select 1
+  from jsonb_array_elements(
+    case when jsonb_typeof(e.payload -> 'attributes') = 'array' then e.payload -> 'attributes' else '[]'::jsonb end
+  ) as a(attr)
+  join entity_id_map m on m.client_id = e.client_id and m.old_id = a.attr ->> 'refEntityId'
+);
+
+update public.entities
+set payload = jsonb_set(payload, '{id}', to_jsonb(id))
+where payload ->> 'id' <> id;
+
+drop table entity_id_map;
