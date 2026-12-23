@@ -1,10 +1,16 @@
 import type { FlowInstance } from "@/lib/engine/flow-types";
 import type { InstanceRow } from "@/lib/supabase/types";
 
-export function instanceToRow(instance: FlowInstance, flowId: string): Omit<InstanceRow, "created_at" | "updated_at"> {
+export function instanceToRow(
+  instance: FlowInstance,
+  flowId: string,
+  clientId: string,
+): Omit<InstanceRow, "created_at" | "updated_at"> {
+  if (!clientId) throw new Error("client_id is required to persist an instance");
   return {
     id: instance.id,
     flow_id: flowId,
+    client_id: clientId,
     status: instance.status,
     current_node_id: instance.currentNodeId,
     input_values: instance.inputValues,

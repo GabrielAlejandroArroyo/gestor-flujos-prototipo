@@ -365,15 +365,6 @@ export async function versionFlow(
   return { flow };
 }
 
-async function isInstanceInClientScope(instance: FlowInstance, clientId: string | null): Promise<boolean> {
-  if (!clientId) return true;
-  // Prefer the tenant map (works even if the flow row is temporarily missing from the scoped list).
-  const mapped = getFlowClientId(instance.flowId);
-  if (mapped) return mapped === clientId;
-  const flow = await getFlowById(instance.flowId);
-  return flow !== null;
-}
-
 export async function getInstance(instanceId: string): Promise<FlowInstance | null> {
   const clientId = await resolveScopedClientId();
   if (!isSupabaseConfigured()) {
@@ -391,12 +382,11 @@ export async function getInstance(instanceId: string): Promise<FlowInstance | nu
     return inst;
   }
 
-  const { data, error } = await client.from("instances").select("*").eq("id", instanceId).maybeSingle();
+  let query = client.from("instances").select("*").eq("id", instanceId);
+  if (clientId) query = query.eq("client_id", clientId);
+  const { data, error } = await query.maybeSingle();
   if (error) throw new Error(error.message);
-  if (!data) return null;
-  const inst = rowToInstance(data as InstanceRow);
-  if (!(await isInstanceInClientScope(inst, clientId))) return null;
-  return inst;
+  return data ? rowToInstance(data as InstanceRow) : null;
 }
 
 export async function listInstances(status?: string): Promise<FlowInstance[]> {
@@ -414,16 +404,9 @@ export async function listInstances(status?: string): Promise<FlowInstance[]> {
     return list;
   }
 
-  const { data: flowData, error: flowError } = clientId
-    ? await client.from("flows").select("id").eq("client_id", clientId)
-    : await client.from("flows").select("id");
-  if (flowError) throw new Error(flowError.message);
-  const flowIds = ((flowData ?? []) as { id: string }[]).map((r) => r.id);
-  if (clientId && flowIds.length === 0) return [];
-
   let query = client.from("instances").select("*").order("started_at", { ascending: false });
   if (status) query = query.eq("status", status);
-  if (clientId) query = query.in("flow_id", flowIds);
+  if (clientId) query = query.eq("client_id", clientId);
 
   const { data, error } = await query;
   if (error) throw new Error(error.message);
@@ -451,24 +434,28 @@ export async function saveInstance(instance: FlowInstance): Promise<FlowInstance
     return memorySaveInstance(instance);
   }
 
-  const row = instanceToRow(instance, instance.flowId);
+  const sessionClientId = await resolveScopedClientId();
+  const { data: ownerFlow, error: ownerError } = await client
+    .from("flows")
+    .select("client_id")
+    .eq("id", instance.flowId)
+    .maybeSingle();
+  if (ownerError) throw new Error(ownerError.message);
+  const flowClientId = (ownerFlow as { client_id: string } | null)?.client_id;
+  if (!flowClientId) throw new Error("Flujo no encontrado o sin permiso.");
+  assertSameClient(flowClientId, sessionClientId);
+
+  const row = instanceToRow(instance, instance.flowId, flowClientId);
   const now = new Date().toISOString();
   const payload = { ...row, updated_at: now };
-
-  const sessionClientId = await resolveScopedClientId();
   const { data: existing } = await client
     .from("instances")
-    .select("id, flow_id")
+    .select("id, client_id")
     .eq("id", instance.id)
     .maybeSingle();
 
   if (existing) {
-    const { data: ownerFlow } = await client
-      .from("flows")
-      .select("client_id")
-      .eq("id", (existing as { flow_id: string }).flow_id)
-      .maybeSingle();
-    assertSameClient((ownerFlow as { client_id?: string } | null)?.client_id, sessionClientId);
+    assertSameClient((existing as { client_id?: string }).client_id, sessionClientId);
     const { error } = await client.from("instances").update(payload).eq("id", instance.id);
     if (error) throw new Error(error.message);
   } else {

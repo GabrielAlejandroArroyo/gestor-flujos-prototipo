@@ -17,18 +17,9 @@ import type {
   MasterRecordRow,
 } from "@/lib/supabase/types";
 import type { DbClient } from "./import-state";
-import { selectInBatches } from "./import-state";
-
 function resolveDbClient(dbOverride: DbClient | null | undefined): DbClient | null {
   if (dbOverride !== undefined) return dbOverride;
   return isSupabaseConfigured() ? createSupabaseServerClient() : null;
-}
-
-async function loadInstancesForFlows(client: DbClient, flowIds: string[]): Promise<InstanceRow[]> {
-  if (flowIds.length === 0) return [];
-  return selectInBatches<InstanceRow>("instances", flowIds, (batch) =>
-    client.from("instances").select("*").in("flow_id", batch),
-  );
 }
 
 async function loadFromSupabase(client: DbClient, clientId: string): Promise<MockAppState> {
@@ -42,6 +33,7 @@ async function loadFromSupabase(client: DbClient, clientId: string): Promise<Moc
     usersRes,
     keysRes,
     auditRes,
+    instancesRes,
   ] = await Promise.all([
     client.from("clients").select("*").eq("id", clientId).maybeSingle(),
     client.from("flows").select("*").eq("client_id", clientId),
@@ -52,6 +44,7 @@ async function loadFromSupabase(client: DbClient, clientId: string): Promise<Moc
     client.from("app_users").select("*").eq("client_id", clientId),
     client.from("client_api_keys").select("*").eq("client_id", clientId),
     client.from("master_audit").select("*").eq("client_id", clientId),
+    client.from("instances").select("*").eq("client_id", clientId),
   ]);
 
   const err =
@@ -63,13 +56,14 @@ async function loadFromSupabase(client: DbClient, clientId: string): Promise<Moc
     recsRes.error ??
     usersRes.error ??
     keysRes.error ??
-    auditRes.error;
+    auditRes.error ??
+    instancesRes.error;
   if (err) throw new Error(err.message);
 
   const flowRows = (flowsRes.data ?? []) as FlowRow[];
   const flows = flowRows.map(rowToFlowDefinition);
   const flowIds = flows.map((f) => f.id);
-  const instanceRows = await loadInstancesForFlows(client, flowIds);
+  const instanceRows = (instancesRes.data ?? []) as InstanceRow[];
 
   const flowClientById: Record<string, string> = {};
   for (const id of flowIds) flowClientById[id] = clientId;
