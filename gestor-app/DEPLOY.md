@@ -51,7 +51,7 @@ copy .env.example .env
 | `APP_PUBLIC_URL` | Recomendada | URL pública (Docker / Vercel) |
 | `HOST_PORT` | Solo Docker | Puerto en el host (default `3000`) |
 
-Sin `NEXT_PUBLIC_SUPABASE_URL` **o** sin `SUPABASE_SERVICE_ROLE_KEY`, la app arranca pero usa **memoria volátil** (no apto para producción). Aplicá las migraciones (`db push`) antes del deploy; la migración `revoke_anon_data_api` cierra el acceso directo con la publishable key.
+Sin `NEXT_PUBLIC_SUPABASE_URL` **o** sin `SUPABASE_SERVICE_ROLE_KEY`, la app **no persiste datos**: las rutas que leen o escriben en la base fallan con un error claro (no hay fallback a memoria en uso real). La base en memoria solo aplica con `GESTOR_FORCE_MEMORY_DB=1` (suite E2E). Aplicá las migraciones (`db push`) antes del deploy; la migración `revoke_anon_data_api` cierra el acceso directo con la publishable key.
 
 Verificación opcional tras `db push` (requiere URL + publishable key en el entorno):
 
@@ -132,7 +132,7 @@ npm run dev
 **Persistencia local (no volátil):** Next.js lee `.env.local` en dev. Copiá `.env.example` a `.env.local`,
 completá `NEXT_PUBLIC_SUPABASE_URL` y las keys de Supabase, aplicá `npx supabase db push` una vez, y
 reiniciá el servidor después de guardar un flujo para comprobar que el catálogo lo sigue listando.
-Sin ese archivo la app usa memoria (se pierde al reiniciar). Comando de recordatorio para verify:
+Sin ese archivo (URL + service role) la app no puede leer ni guardar en Postgres. Comando de recordatorio para verify:
 `.\scripts\verify-flow-persistence-gate.ps1`.
 
 Scripts npm:

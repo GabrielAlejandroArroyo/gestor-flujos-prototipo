@@ -5,28 +5,33 @@ export function isMemoryDbForced(): boolean {
   return process.env.GESTOR_FORCE_MEMORY_DB === "1";
 }
 
-let warnedMissingServiceRole = false;
+export class PersistenceNotConfiguredError extends Error {
+  constructor() {
+    super(
+      "Falta configurar la base: definí NEXT_PUBLIC_SUPABASE_URL y SUPABASE_SERVICE_ROLE_KEY. " +
+        "Para pruebas automatizadas usá GESTOR_FORCE_MEMORY_DB=1.",
+    );
+    this.name = "PersistenceNotConfiguredError";
+  }
+}
 
 export function createSupabaseServerClient(): SupabaseClient | null {
   if (isMemoryDbForced()) return null;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
 
-  if (!url) return null;
-  if (!serviceRoleKey) {
-    if (process.env.NODE_ENV === "development" && !warnedMissingServiceRole) {
-      warnedMissingServiceRole = true;
-      console.warn(
-        "[gestor] NEXT_PUBLIC_SUPABASE_URL is set but SUPABASE_SERVICE_ROLE_KEY is missing. " +
-          "The server will not use Supabase until the service role key is configured.",
-      );
-    }
-    return null;
-  }
+  if (!url || !serviceRoleKey) return null;
 
   return createClient(url, serviceRoleKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+}
+
+/** Requires a configured Supabase client; throws when env vars are missing (unless memory DB is forced). */
+export function requireSupabaseServerClient(): SupabaseClient {
+  const client = createSupabaseServerClient();
+  if (!client) throw new PersistenceNotConfiguredError();
+  return client;
 }
 
 export function isSupabaseConfigured(): boolean {

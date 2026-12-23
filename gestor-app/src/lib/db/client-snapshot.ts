@@ -3,7 +3,7 @@ import { getMemoryState } from "./memory-full-state";
 import { sliceAppStateForClient } from "./client-state";
 import { rowToFlowDefinition } from "./flow-mapper";
 import { rowToInstance } from "./instance-mapper";
-import { createSupabaseServerClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { isMemoryDbForced, requireSupabaseServerClient } from "@/lib/supabase/server";
 import type {
   AppUserRow,
   ClientApiKeyRow,
@@ -19,7 +19,8 @@ import type {
 import type { DbClient } from "./import-state";
 function resolveDbClient(dbOverride: DbClient | null | undefined): DbClient | null {
   if (dbOverride !== undefined) return dbOverride;
-  return isSupabaseConfigured() ? createSupabaseServerClient() : null;
+  if (isMemoryDbForced()) return null;
+  return requireSupabaseServerClient();
 }
 
 async function loadFromSupabase(client: DbClient, clientId: string): Promise<MockAppState> {
