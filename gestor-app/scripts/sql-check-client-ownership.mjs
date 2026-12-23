@@ -12,6 +12,12 @@ const sql = (name) => readFileSync(path.join(dir, name), "utf8");
 const rows = async (q) => (await db.query(q)).rows;
 
 await db.exec("create role anon; create role authenticated; create role service_role;");
+await db.exec(`
+  create schema if not exists auth;
+  create or replace function auth.jwt() returns jsonb language sql stable as $$
+    select coalesce(nullif(current_setting('request.jwt.claims', true), '')::jsonb, '{}'::jsonb);
+  $$;
+`);
 const files = readdirSync(dir).filter((f) => f.endsWith(".sql")).sort();
 const schema = "20251224000000_instances_client_id.sql";
 const repair = "20251224000100_repair_cross_client_refs.sql";
