@@ -64,6 +64,8 @@ Detalle completo: **[DEPLOY.md](./DEPLOY.md)**
 
 **Deploy:** vercel (root del proyecto en Vercel: `gestor-app`).
 
+**App publicada:** https://gestor-flujos-prototipo.vercel.app
+
 - Cada integración a `main` dispara [`.github/workflows/deploy-vercel.yml`](../.github/workflows/deploy-vercel.yml) si están los secrets `VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID`.
 - Manual: `..\scripts\gestor.ps1 vercel -Production` (cuenta personal).
 
