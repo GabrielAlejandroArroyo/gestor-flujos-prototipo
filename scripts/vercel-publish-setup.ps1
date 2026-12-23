@@ -31,8 +31,10 @@ Push-Location $GestorAppDir
 try {
   $env:VERCEL_TOKEN = $token
   Write-Host "Enlazando proyecto $projectSlug..." -ForegroundColor Cyan
-  npx --yes vercel@latest project add $projectSlug --token $env:VERCEL_TOKEN 2>$null
+  npx --yes vercel@latest project create $projectSlug --token $env:VERCEL_TOKEN 2>$null
+  if ($LASTEXITCODE -ne 0) { $global:LASTEXITCODE = 0 }
   npx --yes vercel@latest link --yes --project $projectSlug --token $env:VERCEL_TOKEN
+  if ($LASTEXITCODE -ne 0) { throw "vercel link failed (exit $LASTEXITCODE)" }
   npx --yes vercel@latest git disconnect --yes --token $env:VERCEL_TOKEN 2>$null
 
   $vercelVars = @(

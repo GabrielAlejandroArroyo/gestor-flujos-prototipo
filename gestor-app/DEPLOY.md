@@ -7,7 +7,7 @@ Aplicación **Next.js 16** con API REST y persistencia en **Supabase** (proyecto
 | Local (Node) | http://localhost:3000 |
 | Local (Docker) | http://localhost:3000 (puerto `HOST_PORT` en `.env`) |
 | Integración / health | http://localhost:3000/integracion · http://localhost:3000/api/health |
-| Vercel | `https://<tu-proyecto>.vercel.app` (la genera Vercel al importar el repo) |
+| Vercel | https://gestor-flujos-prototipo.vercel.app |
 
 ---
 

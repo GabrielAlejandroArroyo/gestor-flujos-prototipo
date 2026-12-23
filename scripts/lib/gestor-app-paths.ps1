@@ -6,11 +6,14 @@ function Get-GestorRepoRoot {
   if (-not $StartDir) {
     $StartDir = $PSScriptRoot
   }
-  $scriptsDir = Split-Path -Parent $StartDir
-  if ((Split-Path -Leaf $scriptsDir) -eq "lib") {
-    $scriptsDir = Split-Path -Parent $scriptsDir
+  $dir = $StartDir
+  if ((Split-Path -Leaf $dir) -eq "lib") {
+    $dir = Split-Path -Parent $dir
   }
-  return (Resolve-Path (Join-Path $scriptsDir "..")).Path
+  if ((Split-Path -Leaf $dir) -eq "scripts") {
+    $dir = Split-Path -Parent $dir
+  }
+  return (Resolve-Path $dir).Path
 }
 
 function Get-GestorAppDir {

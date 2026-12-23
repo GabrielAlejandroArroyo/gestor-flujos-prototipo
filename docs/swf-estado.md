@@ -29,7 +29,7 @@
 | Destino | Estado |
 |---------|--------|
 | **Mock HTML** | GitHub Pages — workflow `Deploy GitHub Pages` |
-| **Gestor App (Next.js)** | Vercel — workflow `deploy-vercel.yml` (tras secrets en GitHub) |
+| **Gestor App (Next.js)** | https://gestor-flujos-prototipo.vercel.app — workflow `deploy-vercel.yml` |
 
 ### Vercel — primera vez (humano)
 
