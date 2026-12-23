@@ -1,6 +1,7 @@
 import type { MockAppState } from "./memory-full-state";
 import { getMemoryState, replaceMemoryState } from "./memory-full-state";
-import { createSupabaseServerClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { isMemoryDbForced, requireSupabaseServerClient } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type { MockFlowDefinition } from "./flow-mapper";
 import { flowToRow } from "./flow-mapper";
 import { instanceToRow } from "./instance-mapper";
@@ -10,7 +11,7 @@ import { passwordForStorage } from "@/lib/auth/password";
 import { MASKED_TOKEN } from "@/lib/mock/bootstrap";
 import type { AppUserRow } from "@/lib/supabase/types";
 
-export type DbClient = NonNullable<ReturnType<typeof createSupabaseServerClient>>;
+export type DbClient = SupabaseClient;
 
 /** Keeps PostgREST `.in(...)` URLs well under the length limit (414) on large backups. */
 const IN_BATCH_SIZE = 100;
@@ -52,7 +53,8 @@ async function mapAppUsersForStorage(users: AppUserRow[], updatedAt: string): Pr
 }
 
 function getDbClient(): DbClient | null {
-  return isSupabaseConfigured() ? createSupabaseServerClient() : null;
+  if (isMemoryDbForced()) return null;
+  return requireSupabaseServerClient();
 }
 
 function resolveDbClient(dbOverride: DbClient | null | undefined): DbClient | null {
@@ -120,12 +122,12 @@ async function upsertStateRows(
  * Importa el estado completo del mock a memoria o Supabase.
  */
 export async function importAppState(state: MockAppState): Promise<void> {
-  const client = getDbClient();
-  if (!client) {
+  if (isMemoryDbForced()) {
     replaceMemoryState(state);
     return;
   }
 
+  const client = requireSupabaseServerClient();
   const now = new Date().toISOString();
   await upsertTable(
     client,
@@ -133,7 +135,6 @@ export async function importAppState(state: MockAppState): Promise<void> {
     state.clients.map((r) => ({ ...r, updated_at: now })),
   );
   await upsertStateRows(client, state, now, (flowId) => state.flowClientById[flowId]);
-  replaceMemoryState(state);
 }
 
 type OwnedTable =
@@ -389,9 +390,11 @@ export async function importClientAppState(
   };
 
   // Parent flows are already verified as the client's, including ones outside this backup.
-  if (client) await upsertStateRows(client, slice, new Date().toISOString(), () => clientId);
-
-  replaceMemoryState(upsertClientAppState(getMemoryState(), slice, clientId));
+  if (client) {
+    await upsertStateRows(client, slice, new Date().toISOString(), () => clientId);
+  } else {
+    replaceMemoryState(upsertClientAppState(getMemoryState(), slice, clientId));
+  }
   return {
     imported: slice,
     dropped: {

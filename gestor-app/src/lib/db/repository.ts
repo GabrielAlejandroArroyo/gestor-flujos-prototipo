@@ -2,7 +2,8 @@ import type { FlowDefinition, FlowInstance } from "@/lib/engine/flow-types";
 import { createSampleFlowDefinition } from "@/lib/engine/sample-flow";
 import { createVersionDraft, publishFlow } from "@/lib/flow-lifecycle";
 import { validateFlow } from "@/lib/flow-validation";
-import { createSupabaseServerClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { isMemoryDbForced, requireSupabaseServerClient } from "@/lib/supabase/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   AppUserRow,
   ClientApiKeyRow,
@@ -79,11 +80,12 @@ export async function findActiveApiKeyByToken(token: string): Promise<ClientApiK
   if (!trimmed) return null;
   if (!areDemoApiKeysEnabled() && isDemoApiKeyToken(trimmed)) return null;
 
-  const client = isSupabaseConfigured() ? createSupabaseServerClient() : null;
-  if (!client) {
+  if (isMemoryDbForced()) {
     const key = (getMemoryState().apiKeys ?? []).find((k) => k.token === trimmed && k.active);
     return rejectDemoKeyWhenDisabled(key ?? null);
   }
+
+  const client = requireSupabaseServerClient();
 
   const { data, error } = await client
     .from("client_api_keys")
@@ -134,12 +136,11 @@ async function filterMasterAuditByClient(
     return rows.filter((a) => a.client_id === clientId);
   }
 
-  if (!isSupabaseConfigured()) {
+  if (isMemoryDbForced()) {
     return rows.filter((a) => auditBelongsToClientMemory(a, clientId));
   }
 
-  const client = createSupabaseServerClient();
-  if (!client) return rows.filter((a) => auditBelongsToClientMemory(a, clientId));
+  const client = requireSupabaseServerClient();
 
   const scoped = rows.filter((a) => a.client_id === clientId);
   const legacy = rows.filter((a) => !a.client_id);
@@ -172,9 +173,7 @@ async function filterMasterAuditByClient(
   );
 }
 
-async function ensureSupabaseSeed(
-  client: NonNullable<ReturnType<typeof createSupabaseServerClient>>,
-): Promise<void> {
+async function ensureSupabaseSeed(client: SupabaseClient): Promise<void> {
   const { count, error } = await client.from("flows").select("*", { count: "exact", head: true });
   if (error) throw new Error(error.message);
   if ((count ?? 0) > 0) return;
@@ -195,7 +194,6 @@ async function ensureSupabaseSeed(
     updated_at: now,
   });
   if (insertError) throw new Error(insertError.message);
-  setFlowClientId(def.id, CLIENT_DEFAULT_ID);
 }
 
 function filterFlowsInMemory(filter?: FlowListFilter, clientId?: string | null): MockFlowDefinition[] {
@@ -222,11 +220,9 @@ function filterFlowsInMemory(filter?: FlowListFilter, clientId?: string | null):
 
 export async function listFlows(filter?: FlowListFilter): Promise<MockFlowDefinition[]> {
   const clientId = await resolveScopedClientId();
-  if (!isSupabaseConfigured()) return filterFlowsInMemory(filter, clientId);
+  if (isMemoryDbForced()) return filterFlowsInMemory(filter, clientId);
 
-  const client = createSupabaseServerClient();
-  if (!client) return filterFlowsInMemory(filter, clientId);
-
+  const client = requireSupabaseServerClient();
   await ensureSupabaseSeed(client);
   let query = client.from("flows").select("*");
   if (clientId) query = query.eq("client_id", clientId);
@@ -253,11 +249,9 @@ export async function listReadyFlows(): Promise<FlowDefinition[]> {
 
 export async function getFlowById(flowId: string): Promise<FlowDefinition | null> {
   const clientId = await resolveScopedClientId();
-  if (!isSupabaseConfigured()) return memoryGetFlowById(flowId, clientId ?? undefined);
+  if (isMemoryDbForced()) return memoryGetFlowById(flowId, clientId ?? undefined);
 
-  const client = createSupabaseServerClient();
-  if (!client) return memoryGetFlowById(flowId, clientId ?? undefined);
-
+  const client = requireSupabaseServerClient();
   await ensureSupabaseSeed(client);
   let query = client.from("flows").select("*").eq("id", flowId);
   if (clientId) query = query.eq("client_id", clientId);
@@ -275,7 +269,7 @@ export async function saveFlow(flow: MockFlowDefinition): Promise<MockFlowDefini
   const now = new Date().toISOString();
   const row = flowToRow(flow, now, clientId);
 
-  if (!isSupabaseConfigured()) {
+  if (isMemoryDbForced()) {
     const state = getMemoryState();
     const idx = state.flows.findIndex((f) => f.id === flow.id);
     if (idx >= 0) assertSameClient(getFlowClientId(flow.id), sessionClientId);
@@ -285,12 +279,7 @@ export async function saveFlow(flow: MockFlowDefinition): Promise<MockFlowDefini
     return flow;
   }
 
-  const client = createSupabaseServerClient();
-  if (!client) {
-    getMemoryState().flows.push(flow);
-    return flow;
-  }
-
+  const client = requireSupabaseServerClient();
   const payload = { ...row, updated_at: now };
   const { data: existing } = await client
     .from("flows")
@@ -308,35 +297,22 @@ export async function saveFlow(flow: MockFlowDefinition): Promise<MockFlowDefini
     if (error) throw new Error(error.message);
   }
 
-  const state = getMemoryState();
-  const idx = state.flows.findIndex((f) => f.id === flow.id);
-  if (idx >= 0) state.flows[idx] = flow;
-  else state.flows.push(flow);
-  setFlowClientId(flow.id, clientId);
   return flow;
 }
 
 export async function deleteFlow(flowId: string): Promise<void> {
   const clientId = await resolveScopedClientId();
-  if (!isSupabaseConfigured()) {
+  if (isMemoryDbForced()) {
     if (clientId && getFlowClientId(flowId) !== clientId) return;
     getMemoryState().flows = getMemoryState().flows.filter((f) => f.id !== flowId);
     delete getMemoryState().flowClientById[flowId];
     return;
   }
-  const client = createSupabaseServerClient();
-  if (!client) {
-    if (clientId && getFlowClientId(flowId) !== clientId) return;
-    getMemoryState().flows = getMemoryState().flows.filter((f) => f.id !== flowId);
-    delete getMemoryState().flowClientById[flowId];
-    return;
-  }
+  const client = requireSupabaseServerClient();
   let query = client.from("flows").delete().eq("id", flowId);
   if (clientId) query = query.eq("client_id", clientId);
   const { error } = await query;
   if (error) throw new Error(error.message);
-  getMemoryState().flows = getMemoryState().flows.filter((f) => f.id !== flowId);
-  delete getMemoryState().flowClientById[flowId];
 }
 
 export async function activateFlow(flowId: string): Promise<{ ok: boolean; error?: string }> {
@@ -367,21 +343,14 @@ export async function versionFlow(
 
 export async function getInstance(instanceId: string): Promise<FlowInstance | null> {
   const clientId = await resolveScopedClientId();
-  if (!isSupabaseConfigured()) {
+  if (isMemoryDbForced()) {
     const inst = memoryGetInstance(instanceId);
     if (!inst) return null;
     if (clientId && getFlowClientId(inst.flowId) !== clientId) return null;
     return inst;
   }
 
-  const client = createSupabaseServerClient();
-  if (!client) {
-    const inst = memoryGetInstance(instanceId);
-    if (!inst) return null;
-    if (clientId && getFlowClientId(inst.flowId) !== clientId) return null;
-    return inst;
-  }
-
+  const client = requireSupabaseServerClient();
   let query = client.from("instances").select("*").eq("id", instanceId);
   if (clientId) query = query.eq("client_id", clientId);
   const { data, error } = await query.maybeSingle();
@@ -391,19 +360,13 @@ export async function getInstance(instanceId: string): Promise<FlowInstance | nu
 
 export async function listInstances(status?: string): Promise<FlowInstance[]> {
   const clientId = await resolveScopedClientId();
-  if (!isSupabaseConfigured()) {
+  if (isMemoryDbForced()) {
     let list = memoryListInstances(status);
     if (clientId) list = list.filter((i) => getFlowClientId(i.flowId) === clientId);
     return list;
   }
 
-  const client = createSupabaseServerClient();
-  if (!client) {
-    let list = memoryListInstances(status);
-    if (clientId) list = list.filter((i) => getFlowClientId(i.flowId) === clientId);
-    return list;
-  }
-
+  const client = requireSupabaseServerClient();
   let query = client.from("instances").select("*").order("started_at", { ascending: false });
   if (status) query = query.eq("status", status);
   if (clientId) query = query.eq("client_id", clientId);
@@ -417,7 +380,7 @@ export async function saveInstance(instance: FlowInstance): Promise<FlowInstance
   const flow = await getFlowById(instance.flowId);
   if (!flow) throw new Error("Flujo no encontrado o sin permiso.");
 
-  if (!isSupabaseConfigured()) {
+  if (isMemoryDbForced()) {
     const sessionClientId = await resolveScopedClientId();
     const existing = memoryGetInstance(instance.id);
     if (existing) {
@@ -426,14 +389,7 @@ export async function saveInstance(instance: FlowInstance): Promise<FlowInstance
     return memorySaveInstance(instance);
   }
 
-  const client = createSupabaseServerClient();
-  if (!client) {
-    const sessionClientId = await resolveScopedClientId();
-    const existing = memoryGetInstance(instance.id);
-    if (existing) assertSameClient(getFlowClientId(existing.flowId), sessionClientId);
-    return memorySaveInstance(instance);
-  }
-
+  const client = requireSupabaseServerClient();
   const sessionClientId = await resolveScopedClientId();
   const { data: ownerFlow, error: ownerError } = await client
     .from("flows")
@@ -463,7 +419,6 @@ export async function saveInstance(instance: FlowInstance): Promise<FlowInstance
     if (error) throw new Error(error.message);
   }
 
-  memorySaveInstance(instance);
   return instance;
 }
 
@@ -472,15 +427,11 @@ async function listGenericTable<T extends { client_id?: string }>(
   memoryPick: () => T[],
 ): Promise<T[]> {
   const clientId = await resolveScopedClientId();
-  if (!isSupabaseConfigured()) {
+  if (isMemoryDbForced()) {
     const rows = memoryPick();
     return clientId ? rows.filter((r) => r.client_id === clientId) : rows;
   }
-  const client = createSupabaseServerClient();
-  if (!client) {
-    const rows = memoryPick();
-    return clientId ? rows.filter((r) => r.client_id === clientId) : rows;
-  }
+  const client = requireSupabaseServerClient();
   let query = client.from(table).select("*");
   if (clientId) query = query.eq("client_id", clientId);
   const { data, error } = await query;
@@ -503,27 +454,29 @@ async function saveClientScopedRow<T extends { id: string; client_id: string; cr
   if (!clientId) throw new Error(`Missing client scope for ${label} save`);
   const now = new Date().toISOString();
   const payload = { ...row, client_id: clientId, updated_at: now } as T & { updated_at: string };
-  const rows = memoryRows();
-  const idx = rows.findIndex((r) => r.id === row.id);
-  if (idx >= 0) assertSameClient(rows[idx]?.client_id, sessionClientId);
-  if (isSupabaseConfigured()) {
-    const client = createSupabaseServerClient();
-    if (client) {
-      const { data: existing } = await client
-        .from(table)
-        .select("id, client_id")
-        .eq("id", row.id)
-        .maybeSingle();
-      if (existing) {
-        assertSameClient((existing as { client_id?: string }).client_id, sessionClientId);
-      }
-      const { error } = await client.from(table).upsert({ ...payload, created_at: row.created_at ?? now });
-      if (error) throw new Error(error.message);
-    }
+  const stored = { ...payload, created_at: row.created_at ?? now } as T;
+
+  if (isMemoryDbForced()) {
+    const rows = memoryRows();
+    const idx = rows.findIndex((r) => r.id === row.id);
+    if (idx >= 0) assertSameClient(rows[idx]?.client_id, sessionClientId);
+    if (idx >= 0) rows[idx] = stored;
+    else rows.push(stored);
+    return stored;
   }
-  if (idx >= 0) rows[idx] = { ...payload, created_at: row.created_at ?? now } as T;
-  else rows.push({ ...payload, created_at: row.created_at ?? now } as T);
-  return { ...payload, created_at: row.created_at ?? now } as T;
+
+  const client = requireSupabaseServerClient();
+  const { data: existing } = await client
+    .from(table)
+    .select("id, client_id")
+    .eq("id", row.id)
+    .maybeSingle();
+  if (existing) {
+    assertSameClient((existing as { client_id?: string }).client_id, sessionClientId);
+  }
+  const { error } = await client.from(table).upsert({ ...payload, created_at: row.created_at ?? now });
+  if (error) throw new Error(error.message);
+  return stored;
 }
 
 export async function saveFlowType(row: FlowTypeRow): Promise<FlowTypeRow> {
@@ -532,20 +485,19 @@ export async function saveFlowType(row: FlowTypeRow): Promise<FlowTypeRow> {
 
 export async function deleteFlowType(id: string): Promise<void> {
   const clientId = await resolveScopedClientId();
-  if (isSupabaseConfigured()) {
-    const client = createSupabaseServerClient();
-    if (client) {
-      let query = client.from("flow_types").delete().eq("id", id);
-      if (clientId) query = query.eq("client_id", clientId);
-      const { error } = await query;
-      if (error) throw new Error(error.message);
-    }
+  if (isMemoryDbForced()) {
+    getMemoryState().flowTypes = getMemoryState().flowTypes.filter((f) => {
+      if (f.id !== id) return true;
+      if (clientId && f.client_id !== clientId) return true;
+      return false;
+    });
+    return;
   }
-  getMemoryState().flowTypes = getMemoryState().flowTypes.filter((f) => {
-    if (f.id !== id) return true;
-    if (clientId && f.client_id !== clientId) return true;
-    return false;
-  });
+  const client = requireSupabaseServerClient();
+  let query = client.from("flow_types").delete().eq("id", id);
+  if (clientId) query = query.eq("client_id", clientId);
+  const { error } = await query;
+  if (error) throw new Error(error.message);
 }
 
 export async function listEntities(): Promise<EntityRow[]> {
@@ -558,20 +510,19 @@ export async function saveEntity(row: EntityRow): Promise<EntityRow> {
 
 export async function deleteEntity(id: string): Promise<void> {
   const clientId = await resolveScopedClientId();
-  if (isSupabaseConfigured()) {
-    const client = createSupabaseServerClient();
-    if (client) {
-      let query = client.from("entities").delete().eq("id", id);
-      if (clientId) query = query.eq("client_id", clientId);
-      const { error } = await query;
-      if (error) throw new Error(error.message);
-    }
+  if (isMemoryDbForced()) {
+    getMemoryState().entities = getMemoryState().entities.filter((e) => {
+      if (e.id !== id) return true;
+      if (clientId && e.client_id !== clientId) return true;
+      return false;
+    });
+    return;
   }
-  getMemoryState().entities = getMemoryState().entities.filter((e) => {
-    if (e.id !== id) return true;
-    if (clientId && e.client_id !== clientId) return true;
-    return false;
-  });
+  const client = requireSupabaseServerClient();
+  let query = client.from("entities").delete().eq("id", id);
+  if (clientId) query = query.eq("client_id", clientId);
+  const { error } = await query;
+  if (error) throw new Error(error.message);
 }
 
 export async function listMasterDefinitions(): Promise<MasterDefinitionRow[]> {
@@ -589,20 +540,19 @@ export async function saveMasterDefinition(row: MasterDefinitionRow): Promise<Ma
 
 export async function deleteMasterDefinition(id: string): Promise<void> {
   const clientId = await resolveScopedClientId();
-  if (isSupabaseConfigured()) {
-    const client = createSupabaseServerClient();
-    if (client) {
-      let query = client.from("master_definitions").delete().eq("id", id);
-      if (clientId) query = query.eq("client_id", clientId);
-      const { error } = await query;
-      if (error) throw new Error(error.message);
-    }
+  if (isMemoryDbForced()) {
+    getMemoryState().masterDefinitions = getMemoryState().masterDefinitions.filter((d) => {
+      if (d.id !== id) return true;
+      if (clientId && d.client_id !== clientId) return true;
+      return false;
+    });
+    return;
   }
-  getMemoryState().masterDefinitions = getMemoryState().masterDefinitions.filter((d) => {
-    if (d.id !== id) return true;
-    if (clientId && d.client_id !== clientId) return true;
-    return false;
-  });
+  const client = requireSupabaseServerClient();
+  let query = client.from("master_definitions").delete().eq("id", id);
+  if (clientId) query = query.eq("client_id", clientId);
+  const { error } = await query;
+  if (error) throw new Error(error.message);
 }
 
 export async function listMasterRecords(definitionId?: string): Promise<MasterRecordRow[]> {
@@ -617,20 +567,19 @@ export async function saveMasterRecord(row: MasterRecordRow): Promise<MasterReco
 
 export async function deleteMasterRecord(id: string): Promise<void> {
   const clientId = await resolveScopedClientId();
-  if (isSupabaseConfigured()) {
-    const client = createSupabaseServerClient();
-    if (client) {
-      let query = client.from("master_records").delete().eq("id", id);
-      if (clientId) query = query.eq("client_id", clientId);
-      const { error } = await query;
-      if (error) throw new Error(error.message);
-    }
+  if (isMemoryDbForced()) {
+    getMemoryState().masterRecords = getMemoryState().masterRecords.filter((r) => {
+      if (r.id !== id) return true;
+      if (clientId && r.client_id !== clientId) return true;
+      return false;
+    });
+    return;
   }
-  getMemoryState().masterRecords = getMemoryState().masterRecords.filter((r) => {
-    if (r.id !== id) return true;
-    if (clientId && r.client_id !== clientId) return true;
-    return false;
-  });
+  const client = requireSupabaseServerClient();
+  let query = client.from("master_records").delete().eq("id", id);
+  if (clientId) query = query.eq("client_id", clientId);
+  const { error } = await query;
+  if (error) throw new Error(error.message);
 }
 
 export async function listMasterAudit(limit = 200): Promise<MasterAuditRow[]> {
@@ -638,22 +587,19 @@ export async function listMasterAudit(limit = 200): Promise<MasterAuditRow[]> {
   const sortByAtDesc = (rows: MasterAuditRow[]) =>
     [...rows].sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
 
-  if (isSupabaseConfigured()) {
-    const client = createSupabaseServerClient();
-    if (client) {
-      let query = client.from("master_audit").select("*").order("at", { ascending: false });
-      if (clientId) query = query.eq("client_id", clientId);
-      const { data, error } = await query.limit(limit);
-      if (error) throw new Error(error.message);
-      const rows = (data ?? []) as MasterAuditRow[];
-      if (!clientId) return rows;
-      // Re-filter legacy rows without client_id if the DB still has any.
-      return (await filterMasterAuditByClient(rows, clientId)).slice(0, limit);
-    }
+  if (isMemoryDbForced()) {
+    const rows = sortByAtDesc(getMemoryState().masterAudit);
+    if (!clientId) return rows.slice(0, limit);
+    return (await filterMasterAuditByClient(rows, clientId)).slice(0, limit);
   }
 
-  const rows = sortByAtDesc(getMemoryState().masterAudit);
-  if (!clientId) return rows.slice(0, limit);
+  const client = requireSupabaseServerClient();
+  let query = client.from("master_audit").select("*").order("at", { ascending: false });
+  if (clientId) query = query.eq("client_id", clientId);
+  const { data, error } = await query.limit(limit);
+  if (error) throw new Error(error.message);
+  const rows = (data ?? []) as MasterAuditRow[];
+  if (!clientId) return rows;
   return (await filterMasterAuditByClient(rows, clientId)).slice(0, limit);
 }
 
@@ -662,20 +608,18 @@ export async function appendMasterAudit(entry: MasterAuditRow): Promise<void> {
   const clientId = entry.client_id || sessionClientId;
   if (!clientId) throw new Error("Missing client scope for audit save");
   const payload: MasterAuditRow = { ...entry, client_id: clientId };
-  if (isSupabaseConfigured()) {
-    const client = createSupabaseServerClient();
-    if (client) {
-      const { error } = await client.from("master_audit").insert(payload);
-      if (error) throw new Error(error.message);
-    }
+  if (isMemoryDbForced()) {
+    getMemoryState().masterAudit.unshift(payload);
+    return;
   }
-  getMemoryState().masterAudit.unshift(payload);
+  const client = requireSupabaseServerClient();
+  const { error } = await client.from("master_audit").insert(payload);
+  if (error) throw new Error(error.message);
 }
 
 export async function listAppUsers(): Promise<AppUserRow[]> {
-  if (!isSupabaseConfigured()) return getMemoryState().appUsers;
-  const client = createSupabaseServerClient();
-  if (!client) return getMemoryState().appUsers;
+  if (isMemoryDbForced()) return getMemoryState().appUsers;
+  const client = requireSupabaseServerClient();
   const { data, error } = await client.from("app_users").select("*");
   if (error) throw new Error(error.message);
   return (data ?? []) as AppUserRow[];
@@ -702,18 +646,18 @@ export async function saveAppUser(row: AppUserRow): Promise<AppUserRow> {
     password,
     updated_at: now,
   };
-  if (isSupabaseConfigured()) {
-    const client = createSupabaseServerClient();
-    if (client) {
-      const { error } = await client.from("app_users").upsert({ ...payload, created_at: row.created_at ?? now });
-      if (error) throw new Error(error.message);
-    }
+  const stored = { ...payload, created_at: row.created_at ?? now };
+  if (isMemoryDbForced()) {
+    const state = getMemoryState();
+    const idx = state.appUsers.findIndex((u) => u.id === row.id);
+    if (idx >= 0) state.appUsers[idx] = stored;
+    else state.appUsers.push(stored);
+    return stored;
   }
-  const state = getMemoryState();
-  const idx = state.appUsers.findIndex((u) => u.id === row.id);
-  if (idx >= 0) state.appUsers[idx] = payload;
-  else state.appUsers.push({ ...payload, created_at: row.created_at ?? now });
-  return payload;
+  const client = requireSupabaseServerClient();
+  const { error } = await client.from("app_users").upsert(stored);
+  if (error) throw new Error(error.message);
+  return stored;
 }
 
 export function getAppStateSnapshot() {
