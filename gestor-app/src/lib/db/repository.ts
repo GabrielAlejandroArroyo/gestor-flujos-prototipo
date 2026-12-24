@@ -1,9 +1,7 @@
 import type { FlowDefinition, FlowInstance } from "@/lib/engine/flow-types";
-import { createSampleFlowDefinition } from "@/lib/engine/sample-flow";
 import { createVersionDraft, publishFlow } from "@/lib/flow-lifecycle";
 import { validateFlow } from "@/lib/flow-validation";
 import { isMemoryDbForced, requireSupabaseServerClient } from "@/lib/supabase/server";
-import type { SupabaseClient } from "@supabase/supabase-js";
 import type {
   AppUserRow,
   ClientApiKeyRow,
@@ -16,7 +14,6 @@ import type {
   MasterRecordRow,
 } from "@/lib/supabase/types";
 import { flowToRow, rowToFlowDefinition, type MockFlowDefinition } from "./flow-mapper";
-import { CLIENT_DEFAULT_ID } from "@/lib/auth/client-ids";
 import {
   areDemoApiKeysEnabled,
   isDemoApiKeyId,
@@ -173,29 +170,6 @@ async function filterMasterAuditByClient(
   );
 }
 
-async function ensureSupabaseSeed(client: SupabaseClient): Promise<void> {
-  const { count, error } = await client.from("flows").select("*", { count: "exact", head: true });
-  if (error) throw new Error(error.message);
-  if ((count ?? 0) > 0) return;
-
-  const def = createSampleFlowDefinition() as MockFlowDefinition;
-  const now = new Date().toISOString();
-  const row = flowToRow(def, now, CLIENT_DEFAULT_ID);
-  await client.from("clients").upsert({
-    id: CLIENT_DEFAULT_ID,
-    name: "Cliente por defecto",
-    slug: "default",
-    created_at: now,
-    updated_at: now,
-  });
-  const { error: insertError } = await client.from("flows").insert({
-    ...row,
-    created_at: now,
-    updated_at: now,
-  });
-  if (insertError) throw new Error(insertError.message);
-}
-
 function filterFlowsInMemory(filter?: FlowListFilter, clientId?: string | null): MockFlowDefinition[] {
   let list = getMemoryState().flows.map((f) => ({ ...f }));
   if (clientId) {
@@ -223,7 +197,6 @@ export async function listFlows(filter?: FlowListFilter): Promise<MockFlowDefini
   if (isMemoryDbForced()) return filterFlowsInMemory(filter, clientId);
 
   const client = requireSupabaseServerClient();
-  await ensureSupabaseSeed(client);
   let query = client.from("flows").select("*");
   if (clientId) query = query.eq("client_id", clientId);
   if (filter?.readyOnly || filter?.status === "listo") query = query.eq("status", "listo");
@@ -252,7 +225,6 @@ export async function getFlowById(flowId: string): Promise<FlowDefinition | null
   if (isMemoryDbForced()) return memoryGetFlowById(flowId, clientId ?? undefined);
 
   const client = requireSupabaseServerClient();
-  await ensureSupabaseSeed(client);
   let query = client.from("flows").select("*").eq("id", flowId);
   if (clientId) query = query.eq("client_id", clientId);
   const { data, error } = await query.maybeSingle();
