@@ -46,7 +46,7 @@ Detalle completo: **[DEPLOY.md](./DEPLOY.md)**
 
 | Ruta | Descripción |
 |------|-------------|
-| `/` | Catálogo de flujos |
+| `/` | Catálogo de flujos (con Supabase vacío no se inserta ningún flujo de ejemplo; usá **Nuevo** o importá datos) |
 | `/diseno/[flowId]` | Canvas React Flow |
 | `/gestion` | Instancias y resolución de tareas |
 | `/maestros` | Tipos, entidades, maestros |
